@@ -82,8 +82,8 @@ function acParse(wb){
       if(capu&&!CAPU.includes(capu)){er('وحدة القدرة «'+capu+'» غير موجودة في القائمة ('+CAPU.join('، ')+')');continue}
       if(cap>0&&!capu)capu='حصان';
       if(code){const lc=code.toLowerCase();if(codesSeen.has(lc)){er('الكود «'+code+'» مكرر في الملف');continue}codesSeen.add(lc)}
-      const fl=fixFloor(g(r,'fl')),pl=placeLabel(g(r,'pl')),loc=fl&&pl?fl+' – '+pl:(fl||pl);
-      const rec={row:rowNo,code,name:nm,cap,capu,brand:XS(g(r,'brand')),model:XS(g(r,'model')),inst:yearOf(g(r,'inst'))||'',life:XN(g(r,'life'))||'',value:XN(g(r,'value')),specs:XS(g(r,'specs')),notes:XS(g(r,'notes')),f:fl,r:pl,loc};
+      const fl0=fixFloor(g(r,'fl')),pl0=placeLabel(g(r,'pl')),sn=locSnap(fl0,pl0),fl=sn?sn.f:fl0,pl=sn?sn.r:pl0,loc=fl&&pl?fl+' – '+pl:(fl||pl);
+      const rec={row:rowNo,code,name:nm,cap,capu,brand:XS(g(r,'brand')),model:XS(g(r,'model')),inst:yearOf(g(r,'inst'))||'',life:XN(g(r,'life'))||'',value:XN(g(r,'value')),specs:XS(g(r,'specs')),notes:XS(g(r,'notes')),f:fl,r:pl,b:sn?sn.b:'',loc};
       const ex=code?assetByCode(code):null;
       if(ex){if(!isAC(ex)){er('الكود «'+code+'» لأصل مش تكييف – مش هيتحدّث من هنا');continue}rec.action='update';rec.id=ex.id;out.rows.push(rec);continue}
       const base=['ac',nm,loc].join('|').toLowerCase();cnt[base]=(cnt[base]||0)+1;const key=base+'|'+cnt[base];
@@ -118,14 +118,14 @@ async function acApply(){
   for(const r of aci.rows){
     if(r.action==='update'){
       const p={type:'تكييف',name:r.name};
-      if(r.loc){p.loc=r.loc;if(r.f)p.f=r.f;if(r.r)p.r=r.r}
+      if(r.loc){p.loc=r.loc;if(r.f)p.f=r.f;if(r.r)p.r=r.r;if(r.b)p.b=r.b}
       if(r.cap){p.cap=r.cap;p.capu=r.capu}else if(r.capu)p.capu=r.capu;
       if(r.brand)p.brand=r.brand;if(r.model)p.model=r.model;if(r.inst)p.inst=r.inst;if(r.life)p.life=r.life;if(r.value)p.value=r.value;if(r.specs)p.specs=r.specs;if(r.notes)p.notes=r.notes;
       const ex=assets.find(a=>a.id===r.id);if(ex)Object.assign(ex,p);
       jobs.push(()=>db.collection('assets').doc(r.id).update(p));uN++;
     }else if(r.action==='create'){
       const code=r.code||nextCodes('تكييف',1)[0],id='as_'+code;
-      const o={code,name:r.name,type:'تكييف',loc:r.loc,...(r.f?{f:r.f}:{}),...(r.r?{r:r.r}:{}),cap:r.cap||0,capu:r.capu||'',brand:r.brand,model:r.model,inst:r.inst,life:r.life,value:r.value||0,specs:r.specs,notes:r.notes,mode:'فردي',qty:0,impKey:r.key,src:'استيراد أصول التكييف'};
+      const o={code,name:r.name,type:'تكييف',loc:r.loc,...(r.f?{f:r.f}:{}),...(r.r?{r:r.r}:{}),...(r.b?{b:r.b}:{}),cap:r.cap||0,capu:r.capu||'',brand:r.brand,model:r.model,inst:r.inst,life:r.life,value:r.value||0,specs:r.specs,notes:r.notes,mode:'فردي',qty:0,impKey:r.key,src:'استيراد أصول التكييف'};
       assets.push({id,...o});jobs.push(()=>db.collection('assets').doc(id).set(o));cN++;
     }
   }

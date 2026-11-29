@@ -42,8 +42,8 @@ function xlParse(wb){
           qf=0;qd=0;
         }
         if(code){const lc=code.toLowerCase();if(codesSeen.has(lc)){er('الكود «'+code+'» مكرر في الملف');continue}codesSeen.add(lc)}
-        const fl=XS(g(r,'fl')),pl=XS(g(r,'pl')),loc=fl&&pl?fl+' – '+pl:(fl||pl);
-        const rec={row:rowNo,code,type,name:nm,mode,qty,qf,qd,loc,
+        const fl0=XS(g(r,'fl')),pl0=XS(g(r,'pl')),sn=locSnap(fl0,pl0),fl=sn?sn.f:fl0,pl=sn?sn.r:pl0,loc=fl&&pl?fl+' – '+pl:(fl||pl);
+        const rec={row:rowNo,code,type,name:nm,mode,qty,qf,qd,loc,...(sn?{f:sn.f,r:sn.r,b:sn.b||''}:{}),
           cap:XN(g(r,'cap')),capu:XS(g(r,'capu')),brand:XS(g(r,'brand')),model:XS(g(r,'model')),inst:yearOf(g(r,'inst'))||'',life:XN(g(r,'life'))||'',value:XN(g(r,'value')),notes:XS(g(r,'notes'))};
         const ex=code?assetByCode(code):null;
         if(ex&&isAC(ex)){er('الكود «'+code+'» تابع لأصل تكييف – استخدم استيراد صفحة أصول التكييف');continue}
@@ -106,7 +106,7 @@ async function xlApply(){
     }else if(r.action==='create'){
       for(let k=0;k<r.n;k++){
         const code=r.code||nextCodes(r.type,1)[0],id='as_'+code;
-        const o={code,name:r.name+(r.mode==='فردي'&&r.n>1?' '+(k+1):''),type:r.type,loc:r.loc,cap:r.cap||0,capu:r.capu||'',brand:r.brand,model:r.model,inst:r.inst,life:r.life,value:r.value||0,notes:r.notes,mode:r.mode,qty:r.mode==='مجموعة'?r.qty:0,qtyFix:r.qf||0,qtyDead:r.qd||0,impKey:r.keys[k],src:'استيراد Excel'};
+        const o={code,name:r.name+(r.mode==='فردي'&&r.n>1?' '+(k+1):''),type:r.type,loc:r.loc,...(r.f?{f:r.f}:{}),...(r.r?{r:r.r}:{}),...(r.b?{b:r.b}:{}),cap:r.cap||0,capu:r.capu||'',brand:r.brand,model:r.model,inst:r.inst,life:r.life,value:r.value||0,notes:r.notes,mode:r.mode,qty:r.mode==='مجموعة'?r.qty:0,qtyFix:r.qf||0,qtyDead:r.qd||0,impKey:r.keys[k],src:'استيراد Excel'};
         assets.push({id,...o});jobs.push(()=>db.collection('assets').doc(id).set(o));
         if(r.mode==='مجموعة')cG++;else cA++;
       }
