@@ -92,7 +92,7 @@ function nAssetSuggest(){
 function nLink(id){
   const n=notices.find(x=>x.id===id);if(!n)return;
   const d=document.createElement('div');d.id='md';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
-  d.innerHTML=`<div class="card" style="max-width:640px;margin:30px auto"><b>ربط ${esc(n.ref)} بأصل</b><div class="msg hint">${esc(n.dept||'')} – ${esc(n.details||'')}</div><div class="row" style="margin-top:6px"><label>المكان<input id="nl_l" value="${esc(nLoc(n)||'')}" oninput="nLinkList('${id}')"></label><label>بحث (كود / نوع / اسم)<input id="nl_q" placeholder="مثال: سخان" oninput="nLinkList('${id}')"></label></div><div id="nl_r" style="margin-top:6px"></div><div class="row" style="margin-top:8px"><button class="btn alt" onclick="closeEdit()">إغلاق</button></div></div>`;
+  d.innerHTML=`<div class="card" style="max-width:640px;margin:30px auto"><b>ربط ${esc(n.ref)} بأصل</b><div class="msg hint">${esc(n.dept||'')} – ${esc(n.details||'')}${n.assetOld?' · كان مربوط بـ: '+esc(n.assetOld):''}</div><div class="row" style="margin-top:6px"><label>المكان<input id="nl_l" value="${esc(nLoc(n)||'')}" oninput="nLinkList('${id}')"></label><label>بحث (كود / نوع / اسم)<input id="nl_q" placeholder="مثال: سخان" oninput="nLinkList('${id}')"></label></div><div id="nl_r" style="margin-top:6px"></div><div class="row" style="margin-top:8px"><button class="btn alt" onclick="closeEdit()">إغلاق</button></div></div>`;
   document.body.appendChild(d);nLinkList(id);
 }
 function nLinkList(id){

@@ -69,3 +69,29 @@ async function assetBulkEdit(){
   for(let i=0;i<l.length;i+=15)await Promise.all(l.slice(i,i+15).map(x=>{Object.assign(x.a,p);return db.collection('assets').doc(x.a.id).update(p)}));
   await assetLogAdd('—','تعديل جماعي',sm+' ← '+l.length+' أصل');toast('تم تحديث '+l.length+' أصل ✓');render();
 }
+
+/* حذف كل الأصول ما عدا التكييف (لإعادة التسجيل من شيت نضيف) – بنسخة احتياطية وتأكيدين */
+function vAssetsReset(){
+  const n=assets.filter(a=>!isAC(a)).length,ac=assets.length-n;
+  return `<div class="card addf" style="border:2px solid #c0392b"><b>حذف كل الأصول (ما عدا التكييف)</b><div class="msg hint">بيحذف ${n} أصل من السجل (التكييف ${ac} أصل مش هيتلمس). قبل الحذف بينزّل لك نسخة احتياطية (JSON تقدر تستعيد منها + ملف إكسل). الإخطارات بتفضل زي ما هي، بس بيتفك ربطها بالأصول المحذوفة ويتسجل فيها الكود القديم علشان تربطها تاني بـ «ربط أصل» بعد ما تستورد الأصول الجديدة. الأكواد هتبدأ من 01 من جديد. بعد الحذف استورد الشيت الجديد من «استيراد حصر الغرف».</div><div class="row" style="margin-top:6px"><button class="btn" style="background:#c0392b;color:#fff" onclick="assetsResetAll()">حذف كل الأصول ما عدا التكييف</button></div></div>`;
+}
+async function assetsResetAll(){
+  const del=assets.filter(a=>!isAC(a));
+  if(!del.length){alert('مفيش أصول للحذف');return}
+  if(!navigator.onLine){alert('لازم تكون متصل بالإنترنت أثناء الحذف');return}
+  if(!confirm('هيتحذف '+del.length+' أصل (ما عدا التكييف) مع سجل قراراتهم.\nهينزل لك الأول نسخة احتياطية. تكمل؟'))return;
+  try{backupJSON();if(typeof exportAssets==='function')exportAssets()}catch(e){if(!confirm('تعذر تجهيز النسخة الاحتياطية ('+e.message+'). تكمل الحذف من غيرها؟ (مش مفضّل)'))return}
+  await new Promise(r=>setTimeout(r,900));
+  if((prompt('اتأكد إن ملفات النسخة الاحتياطية نزلت على جهازك.\nللتأكيد النهائي اكتب كلمة: حذف','')||'').trim()!=='حذف'){alert('اتلغى الحذف');return}
+  const codes=new Map(del.map(a=>[String(a.code),a])),delIds=del.map(a=>a.id);
+  const nl=notices.filter(n=>n.asset&&codes.has(String(n.asset).trim())),lg=assetLog.filter(l=>codes.has(String(l.code)));
+  window.NOLOG=true;
+  try{
+    for(let i=0;i<nl.length;i+=15)await Promise.all(nl.slice(i,i+15).map(n=>{const a=codes.get(String(n.asset).trim()),p={asset:'',aff:'',assetOld:a.code+' – '+(a.name||'')};Object.assign(n,p);return db.collection('notices').doc(n.id).update(p)}));
+    for(let i=0;i<lg.length;i+=15)await Promise.all(lg.slice(i,i+15).map(l=>db.collection('assetLog').doc(l.id).delete()));
+    for(let i=0;i<delIds.length;i+=15){await Promise.all(delIds.slice(i,i+15).map(id=>db.collection('assets').doc(id).delete()));toast('جاري الحذف… '+Math.min(i+15,delIds.length)+' من '+delIds.length)}
+  }catch(e){window.NOLOG=false;alert('حصل خطأ أثناء الحذف: '+e.message+'\nاللي اتحذف اتحذف، وتقدر تعيد المحاولة (الباقي بس هيتحذف).');return}
+  window.NOLOG=false;
+  try{await assetLogAdd('—','حذف جماعي','حذف '+del.length+' أصل (ما عدا التكييف) – الإخطارات المربوطة: '+nl.length)}catch(e){}
+  toast('تم حذف '+del.length+' أصل ✓ – استورد الشيت الجديد دلوقتي');render();
+}
