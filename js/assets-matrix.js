@@ -36,7 +36,7 @@ function mxParse(wb){
       const sfx=hasSub&&isSub(sub[j])?sub[j]:'';if(sfx)hj=hj+' '+sfx;
       const k=j+1;let tj=-1;
       if(k<W&&!(h[k]||'')){const hasTxt=body.some(r=>XS(r[k])!==''&&!isNum(r[k]));if(/^نوع/.test(sub[k]||'')||hasTxt)tj=k}
-      const t=mxGuess(hj),mm=hj.match(/^(.*?)\s*\((.*)\)\s*$/),nm=(mm?mm[1]:hj).replace(/\s*\+\s*/g,' + ').replace(/\s+/g,' ').trim();
+      const t=mxCfgType(hj)||mxGuess(hj),mm=hj.match(/^(.*?)\s*\((.*)\)\s*$/),nm=(mm?mm[1]:hj).replace(/\s*\+\s*/g,' + ').replace(/\s+/g,' ').trim();
       m.cols.push({j,tj,h:hj.replace(/\s+/g,' ').trim(),name:nm,notes:mm?mm[2].replace(/\s+/g,' ').trim():'',type:t,mode:t&&GRP_TYPES.includes(t)?'مجموعة':'فردي'});
     }
     let lastF='';
@@ -75,16 +75,16 @@ function mxCompute(){
     const qty=d.qty[ci];if(!qty||!c.type)return;
     const dets=colDet(c),mine=dets.find(x=>x.locs.some(l=>lk(l)===lk(d.place)));
     if(dets.length&&!mine)warn.push('«'+c.h+'» في «'+d.place+'» (عدد '+qty+') مش مذكور في قائمة الأماكن بورقة التفاصيل – هيتسجل من غير ماركة/مقاس/سنة');
-    const mode=c.mode,base=['mx',nk(c.h),nk(d.f),lk(d.place)].join('|'),pl=placeLabel(d.place),loc=d.f?d.f+' – '+pl:pl;
+    const mode=c.mode,pl=placeLabel(d.place),loc=d.f?d.f+' – '+pl:pl,base=['mx',nk(c.h),nk(d.f),lk(pl)].join('|'),base0=['mx',nk(c.h),nk(d.f),lk(d.place)].join('|');
     const cb=mxSpec(d.txt[ci]);
     const rec={col:c.h,name:c.name||c.h,notes:c.notes||'',type:c.type,mode,qty,f:d.f,place:pl,loc,brand:cb.brand||(mine?mine.brand:''),model:cb.model||(mine?mine.model:''),cap:cb.cap,capu:cb.capu,inst:mine?mine.inst:'',base};
     if(mode==='مجموعة'){
-      const ex=assets.find(a=>a.impKey===base);
+      const ex=assets.find(a=>a.impKey===base||a.impKey===base0||(a.src==='استيراد حصر الغرف'&&a.loc===loc&&a.type===c.type&&nk(a.name)===nk(rec.name)));
       if(ex){const same=(+ex.qty||0)===qty&&(!rec.brand||ex.brand===rec.brand)&&(!rec.model||ex.model===rec.model)&&(!rec.cap||(+ex.cap===rec.cap&&ex.capu===rec.capu))&&(!rec.inst||+ex.inst===+rec.inst);rec.action=same?'skip':'update';rec.id=ex.id;rec.old=+ex.qty||0}else rec.action='create';
       rec.n=1;rows.push(rec);return;
     }
     if(qty>200){warn.push('«'+c.h+'» في «'+d.place+'»: العدد '+qty+' أكبر من 200 كأصول فردية – اتخطى');return}
-    const keys=[];for(let k=0;k<qty;k++)if(!keysSeen.has(base+'|'+k))keys.push({k,key:base+'|'+k});
+    const have=assets.filter(a=>a.src==='استيراد حصر الغرف'&&a.loc===loc&&a.type===c.type&&nk(String(a.name).replace(/\s\d+$/,''))===nk(rec.name)).length,keys=[];if(have<qty)for(let k=0;k<qty;k++)if(!keysSeen.has(base+'|'+k)&&!keysSeen.has(base0+'|'+k))keys.push({k,key:base+'|'+k});
     rec.action=keys.length?'create':'skip';rec.keys=keys;rec.n=keys.length;rows.push(rec);
   }));
   const emptyP=mx.data.filter(d=>!d.qty.some(q=>q>0)&&!d.txt.some(Boolean)).map(d=>d.place);
@@ -103,14 +103,100 @@ async function mxLoad(f){
 }
 function mxCancel(){mx=null;render()}
 function mxSet(i,k,v){const c=mx.cols[i];c[k]=v;if(k==='type')c.mode=v&&GRP_TYPES.includes(v)?'مجموعة':'فردي';mxCompute();render()}
+/* ===== شكل الحصر الموحّد (الهيدر): صف أسماء الأصناف + صف «العدد / نوع / قدرة» – للقالب والتصدير ===== */
+const MX_STD=[['باب بلكونة المونتال',0],['شباك المونتال',0],['مكتب بمشتملاته (مكتب + كرسي شبك بعجل + 2 كرسي جلد + ترابيزة صغيرة خشب)',0],['سرير مريض',0],['سرير كهربا مريض',0],['مرتبة سرير',0],['حوض',1],['خلاط',1],['كشاف 60*60',1],['كشاف بنل',1],['لمبة كاسة',1],['باب غرفة (كالون وأكرة ومفصلات)',0],['باب حمام (كالون وأكرة ومفصلات)',0],['كرسي عجل طبيب',0],['كرسي جلد',0],['كنب جلد',0],['ترابيزة',0],['كمود (ترابيزة جانبية)',0],['ثلاجة ميني بار',0],['دولاب',0],['شاشة',1],['ستارة رول',0],['ستارة سحب',0],['ستارة واتر بروف سحب',0],['قاعدة',1],['دش (سماعة وخلاط دش)',1],['سخان',1],['شفاط',1]];
+const MX_TXT_TYPES=['كشاف','حوض','خلاط','قاعدة','دش','سخان مياه','شفاط','تلفزيون'];
+const MX_NOTES=['عمود «نوع / قدرة» بعد كل صنف: اكتب الماركة والقدرة في نفس الخلية لكل مكان، مثال: «LG 55 بوصة» أو «فريش 20 لتر» أو «36 وات» أو «ايديال ستاندر».','الوحدات اللي بتتقري: بوصة، وات، كيلو وات، لتر، حصان، أمبير، سم، كجم. باقي الكلام بيتسجل ماركة/موديل.','الأحواض والقواعد والخلاطات والدش: اكتب النوع/الماركة بس (ملهاش قدرة).','الخلية الفاضية = لا يوجد / غير معروف. العدد 0 = حصرناه ومفيش.','القوس في اسم الصنف (مثل «باب غرفة (كالون وأكرة)») بيتسجل ملاحظة على الأصل.','إعادة رفع نفس الملف ما بتكررش الأصول: المجموعات بيتحدّث عددها، والفردي بيتضاف الناقص بس.'];
+/* بنود الهيدر القابلة للتعديل (محفوظة في الإعدادات) */
+function mxItems(){const c=(settings.mxHeader||{}).items;return Array.isArray(c)&&c.length?c:MX_STD.map(([h,t])=>({h,txt:!!t}))}
+function mxCfgType(h){const k=nk(String(h||'')),k2=nk(String(h||'').replace(/\(.*?\)/g,''));const it=mxItems().find(x=>x.type&&ATY.includes(x.type)&&(nk(x.h)===k||nk(String(x.h).replace(/\(.*?\)/g,''))===k2));return it?it.type:''}
+async function mxItemsSave(a){await saveSet('mxHeader',{items:a});render()}
+async function mxItemAdd(){
+  const h=$('#mh_n').value.trim();if(!h){alert('اكتب اسم البند');return}
+  if(mxItems().some(x=>nk(x.h)===nk(h))){alert('البند «'+h+'» موجود بالفعل في الهيدر');return}
+  const type=$('#mh_t').value;await mxItemsSave([...mxItems(),{h,txt:$('#mh_x').checked,...(type?{type}:{})}]);toast('تم إضافة «'+h+'» للهيدر ✓');
+}
+async function mxItemDel(i){const a=mxItems().slice();if(!confirm('حذف «'+a[i].h+'» من هيدر الحصر؟ (الأصول المسجلة مش بتتمسح)'))return;a.splice(i,1);await mxItemsSave(a)}
+async function mxItemMove(i,d){const a=mxItems().slice(),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];await mxItemsSave(a)}
+async function mxItemSet(i,k,v){const a=mxItems().map(x=>({...x}));if(k==='type'){if(v)a[i].type=v;else delete a[i].type}else a[i][k]=v;await mxItemsSave(a)}
+async function mxItemsReset(){if(!confirm('الرجوع لبنود الهيدر الأصلية؟'))return;await mxItemsSave(MX_STD.map(([h,t])=>({h,txt:!!t})))}
+function vMxHeader(){
+  const it=mxItems();
+  return `<div class="card addf"><b>بنود هيدر الحصر (القالب والتصدير)</b><div class="msg hint">دي الأصناف اللي بتظهر كأعمدة في «تحميل نموذج الحصر» و«تصدير حصر الغرف». أضف بند جديد، أو غيّر ترتيبه، أو حدد لو ليه عمود «نوع / قدرة». اختيار النوع بيحدد نوع الأصل عند الاستيراد (تلقائي = البرنامج يخمّنه من الاسم). ممكن تكتب بين قوسين ملاحظة تتسجل على الأصل.</div>
+  <div class="wrap"><table class="ntbl"><tr><th>#</th><th>البند</th><th>النوع</th><th>نوع / قدرة</th><th></th></tr>${it.map((x,i)=>`<tr><td>${i+1}</td><td class="l">${esc(x.h)}</td><td><select onchange="mxItemSet(${i},'type',this.value)"><option value="">تلقائي</option>${ATY.map(t=>`<option ${x.type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></td><td><input type="checkbox" ${x.txt?'checked':''} onchange="mxItemSet(${i},'txt',this.checked)"></td><td style="white-space:nowrap"><button class="btn sm alt" onclick="mxItemMove(${i},-1)">↑</button> <button class="btn sm alt" onclick="mxItemMove(${i},1)">↓</button> <button class="btn sm alt" onclick="mxItemDel(${i})">✕</button></td></tr>`).join('')}</table></div>
+  <div class="row" style="margin-top:8px"><label>بند جديد<input id="mh_n" data-keep="1" placeholder="مثال: مروحة سقف" style="min-width:200px"></label><label>النوع<select id="mh_t"><option value="">تلقائي</option>${ATY.map(t=>`<option>${esc(t)}</option>`).join('')}</select></label><label style="flex-direction:row;align-items:center;gap:6px"><input id="mh_x" type="checkbox" data-keep="1"> له عمود «نوع / قدرة»</label><button class="btn" onclick="mxItemAdd()">إضافة للهيدر</button><button class="btn alt" onclick="mxItemsReset()">رجوع للافتراضي</button></div></div>`;
+}
+/* كاتب xlsx بسيط (zip بدون ضغط) بنفس تنسيق الملف: هيدر أزرق + صف فرعي + RTL + تجميد */
+function mxZip(files){
+  const enc=new TextEncoder(),T=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+  const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+  const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+  const out=[],cd=[];let off=0;
+  files.forEach(f=>{const nm=enc.encode(f.name),d=enc.encode(f.data),c=crc(d);
+    const lh=[0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0),...nm];
+    out.push(Uint8Array.from(lh),d);
+    cd.push(Uint8Array.from([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off),...nm]));
+    off+=lh.length+d.length});
+  const cdl=cd.reduce((a,b)=>a+b.length,0);
+  const end=Uint8Array.from([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdl),...u32(off),0,0]);
+  const parts=[...out,...cd,end],tot=parts.reduce((a,b)=>a+b.length,0),r=new Uint8Array(tot);let p=0;parts.forEach(b=>{r.set(b,p);p+=b.length});return r;
+}
+function mxXlsx(cols,rows,notes){
+  const X=s=>String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const L=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+  const str=(r,c,t,s)=>`<c r="${L(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`,numc=(r,c,v,s)=>`<c r="${L(c)}${r}" s="${s}"><v>${v}</v></c>`;
+  /* تخطيط الأعمدة: ٢ (دور/مكان) ثم لكل صنف عمود عدد (+ عمود نوع/قدرة) */
+  const lay=[];cols.forEach((c,i)=>{lay.push({i,k:'n',c:lay.length+2});if(c.txt)lay.push({i,k:'t',c:lay.length+2})});
+  const W=2+lay.length;
+  let h1=str(1,0,'الدور',1)+str(1,1,'المكان',1),h2=`<c r="A2" s="2"/><c r="B2" s="2"/>`;
+  lay.forEach(x=>{h1+=x.k==='n'?str(1,x.c,cols[x.i].h,1):`<c r="${L(x.c)}1" s="1"/>`;h2+=str(2,x.c,x.k==='n'?'العدد':'نوع / قدرة',2)});
+  let sd=`<row r="1" ht="48" customHeight="1">${h1}</row><row r="2">${h2}</row>`;
+  rows.forEach((rw,ri)=>{const r=ri+3;let x=str(r,0,rw.f||'',3)+str(r,1,rw.p||'',0);
+    lay.forEach(l=>{const cell=rw.cells[l.i];if(!cell)return;if(l.k==='n'){if(cell.q!=null)x+=numc(r,l.c,cell.q,3)}else if(cell.t)x+=str(r,l.c,cell.t,3)});
+    sd+=`<row r="${r}">${x}</row>`});
+  const colsX=`<cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/>${lay.map(l=>`<col min="${l.c+1}" max="${l.c+1}" width="${l.k==='t'?18:13}" customWidth="1"/>`).join('')}</cols>`;
+  const sh1=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="2" ySplit="2" topLeftCell="C3" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="C3" sqref="C3"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${colsX}<sheetData>${sd}</sheetData></worksheet>`;
+  const sh2=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="110" customWidth="1"/></cols><sheetData>${notes.map((t,i)=>`<row r="${i+1}">${str(i+1,0,t,5)}</row>`).join('')}</sheetData></worksheet>`;
+  const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',RN='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PR='http://schemas.openxmlformats.org/package/2006/relationships';
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const styles=`${H}<styleSheet xmlns="${NS}"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  return mxZip([
+    {name:'[Content_Types].xml',data:`${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
+    {name:'_rels/.rels',data:`${H}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name:'xl/workbook.xml',data:`${H}<workbook xmlns="${NS}" xmlns:r="${RN}"><bookViews><workbookView/></bookViews><sheets><sheet name="حصر الغرف" sheetId="1" r:id="rId1"/><sheet name="ملاحظات" sheetId="2" r:id="rId2"/></sheets></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels',data:`${H}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RN}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${RN}/styles" Target="styles.xml"/></Relationships>`},
+    {name:'xl/styles.xml',data:styles},{name:'xl/worksheets/sheet1.xml',data:sh1},{name:'xl/worksheets/sheet2.xml',data:sh2}]);
+}
+const mxSave=(name,u8)=>dl(name,u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.length));
 function mxTplDownload(){
-  if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
-  const H=['الدور','المكان','كشاف 60*60','كشاف بنل 36 وات','باب غرفه','باب حمام','قاعدة','حوض','دش','شفاط','سخان','شباك المونتال صغير','شباك المونتال كبير'];
-  const ws=XLSX.utils.aoa_to_sheet([H,['الأول','مخزن رئيسي',2,6,1,0,0,0,0,0,0,0,0],[null,'غرف نواب 1',1,0,1,1,1,1,1,1,1,1,0],[null,108,4,1,1,1,1,1,1,1,1,0,1]]);ws['!cols']=H.map((h,i)=>({wch:i<2?18:14}));ws['!views']=[{RTL:true}];
-  const w2=XLSX.utils.aoa_to_sheet([['الصنف','الماركة','الموديل / المقاس','سنة التركيب','الأماكن (مفصولة بـ -)'],['السخانات','فريش','20 لتر',2026,'غرف نواب 1-108'],['شفاط','فريش','25 سم',2026,'غرف نواب 1']]);w2['!cols']=[16,14,16,12,40].map(w=>({wch:w}));w2['!views']=[{RTL:true}];
-  const w3=XLSX.utils.aoa_to_sheet([['تعليمات استيراد حصر الغرف'],['1) الورقة الأولى: عمود «الدور» (ممكن تكتبه مرة واحدة فوق أول مكان في الدور)، عمود «المكان»، وبعدهم عمود لكل صنف بعدد القطع في المكان.'],['2) الورقة التانية (اختيارية): لكل صنف الماركة والموديل/المقاس وسنة التركيب والأماكن اللي فيها الصنف ده، مفصولة بعلامة -.'],['3) في المعاينة بتحدد نوع كل عمود وهل بيتسجل «مجموعة» (كود واحد للعدد) أو «فردي» (كود لكل قطعة).'],['4) إعادة رفع نفس الملف مابتكررش الأصول: المجموعات بيتحدّث عددها، والفردي بيتضاف الناقص بس.']]);w3['!cols']=[110].map(w=>({wch:w}));w3['!views']=[{RTL:true}];
-  const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'الحصر');XLSX.utils.book_append_sheet(wb,w2,'التفاصيل');XLSX.utils.book_append_sheet(wb,w3,'تعليمات');
-  dl('نموذج_حصر_الغرف.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+  const cols=mxItems().map(x=>({h:x.h,txt:!!x.txt})),rows=[{f:'',p:'',cells:{}},{f:'',p:'',cells:{}},{f:'',p:'',cells:{}}];
+  mxSave('نموذج_حصر_الغرف.xlsx',mxXlsx(cols,rows,MX_NOTES));
+}
+/* تصدير الأصول بنفس شكل الاستيراد: صف لكل مكان وعمود لكل صنف بالعدد + نوع/قدرة (أصول الغرف فقط، بدون التكييف) */
+function mxExportModel(){
+  const F=['الدور الأرضي','الدور الأول','الدور الثاني'],items=new Map(),places=new Map();
+  mxItems().forEach(x=>{const ik=nk(x.h);if(!items.has(ik))items.set(ik,{h:x.h,type:x.type||'',txt:!!x.txt,ik,cfg:true})});
+  assets.filter(a=>!isAC(a)&&a.stat!=='مُكهّن').forEach(a=>{
+    let hdr=String(a.name||'').trim();const kp=String(a.impKey||'').split('|');
+    if(kp[0]==='mx'&&kp.length===5)hdr=hdr.replace(/\s\d+$/,'');
+    if(a.src==='استيراد حصر الغرف'&&a.notes)hdr=hdr+' ('+a.notes+')';
+    const ik=nk(hdr);if(!items.has(ik)&&!mxGuess(String(a.name||'')))return;
+    let f=a.f||'',p=a.r||'';
+    if(!f||!p){const ps=String(a.loc||'').split(' – ').map(x=>x.trim()).filter(Boolean);if(ps.length>1){f=f||fixFloor(ps[0]);p=p||ps.slice(1).join(' – ')}else{p=p||ps[0]||'عام'}}
+    f=fixFloor(f);
+    if(!items.has(ik))items.set(ik,{h:hdr,type:a.type,txt:false,ik});
+    const it=items.get(ik),q=isGrp(a)?(+a.qty||1):1,t=[a.brand,a.model,a.cap?(a.cap+' '+(a.capu||'')):''].map(x=>String(x||'').trim()).filter(Boolean).join(' ');
+    if(t||MX_TXT_TYPES.includes(a.type))it.txt=true;
+    const pk=nk(f)+'|'+lk(p);if(!places.has(pk))places.set(pk,{f:(f||'').replace(/^الدور\s*/,''),fo:F.indexOf(f)<0?9:F.indexOf(f),p,cells:new Map(),n:places.size});
+    const c=places.get(pk).cells;if(!c.has(ik))c.set(ik,{q:0,ts:[]});const e=c.get(ik);e.q+=q;if(t&&!e.ts.includes(t))e.ts.push(t);
+  });
+  const list=[...items.values()],idx=new Map(list.map((it,i)=>[it.ik,i]));
+  const rows=[...places.values()].sort((x,y)=>x.fo-y.fo||x.n-y.n).map(pl=>{const cells={};pl.cells.forEach((v,k)=>{cells[idx.get(k)]={q:v.q,t:v.ts.join(' / ')}});return{f:pl.f,p:pl.p,cells}});
+  return{cols:list.map(it=>({h:it.h,txt:it.txt})),rows};
+}
+function mxExport(){
+  const m=mxExportModel();if(!m.rows.length){alert('مفيش أصول غرف بأماكن تتصدّر');return}
+  mxSave('حصر_الغرف_'+ymd(new Date())+'.xlsx',mxXlsx(m.cols,m.rows,MX_NOTES));toast('تم تجهيز حصر الغرف: '+m.rows.length+' مكان · '+m.cols.length+' صنف');
 }
 function vMxImport(){
   let h=`<div class="card addf"><b>استيراد حصر الغرف (جدول: الدور / المكان × الأصناف بالأعداد)</b><div class="msg hint">نفس شكل ملفك: صف لكل مكان، وعمود لكل صنف (كشاف، باب، حوض، سخان...) بالعدد، وورقة تانية اختيارية فيها الماركة والمقاس والسنة والأماكن. هتشوف معاينة وتحدد نوع كل عمود قبل أي حفظ. التكييف مالوش دعوة بالاستيراد ده (له صفحته).</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="mxTplDownload()">تحميل نموذج الحصر</button><label class="btn" style="flex-direction:row">اختيار ملف الحصر<input type="file" accept=".xlsx" onchange="mxLoad(this.files[0]);this.value=''" hidden></label></div>`;
