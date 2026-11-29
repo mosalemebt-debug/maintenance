@@ -1,6 +1,6 @@
-/* استيراد الأصول والمخزن من Excel */
-/* ---------- استيراد الأصول والمخزن من نموذج Excel ---------- */
-function tplDownload(){const b=atob(TPL_B64),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);dl('نموذج_استيراد_الأصول.xlsx',new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
+/* محلل ورقتي «الأصول» و«المخزن» (الواجهة والحفظ في الاستيراد الموحّد: assets-unified.js) */
+/* ---------- قراءة الأصول والمخزن من ملف Excel ---------- */
+function tplDownload(){uiTplDownload()}
 let xi=null;
 const XS=v=>String(v==null?'':v).trim();
 const XN=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(XS(v).replace(/[^\d.\-]/g,''));return isFinite(n)?n:0};
@@ -26,7 +26,7 @@ function xlParse(wb){
         const er=m=>out.err.push({row:rowNo,msg:m});
         const code=XS(g(r,'code')),type=XS(g(r,'type')),nm=XS(g(r,'name'));
         if(!nm){er('الاسم ناقص');continue}
-        if(type==='تكييف'){er('أصول التكييف ليها صفحة واستيراد مستقل (قائمة «أصول التكييف»)');continue}
+        if(type==='تكييف'){er('أصول التكييف مكانها ورقة «أصول التكييف» – انقل السطر لها');continue}
         if(!ATY.includes(type)){er(type?'النوع «'+type+'» غير موجود في القائمة':'النوع ناقص');continue}
         let mode=XS(g(r,'mode'));
         if(!mode)mode=GRP_TYPES.includes(type)?'مجموعة':'فردي';
@@ -46,7 +46,7 @@ function xlParse(wb){
         const rec={row:rowNo,code,type,name:nm,mode,qty,qf,qd,loc,...(sn?{f:sn.f,r:sn.r,b:sn.b||''}:{}),
           cap:XN(g(r,'cap')),capu:XS(g(r,'capu')),brand:XS(g(r,'brand')),model:XS(g(r,'model')),inst:yearOf(g(r,'inst'))||'',life:XN(g(r,'life'))||'',value:XN(g(r,'value')),notes:XS(g(r,'notes'))};
         const ex=code?assetByCode(code):null;
-        if(ex&&isAC(ex)){er('الكود «'+code+'» تابع لأصل تكييف – استخدم استيراد صفحة أصول التكييف');continue}
+        if(ex&&isAC(ex)){er('الكود «'+code+'» تابع لأصل تكييف – مكانه ورقة «أصول التكييف»');continue}
         if(ex){rec.action='update';rec.id=ex.id;out.rows.push(rec);continue}
         const base=['xl',mode,type,nm,loc].join('|').toLowerCase(),n=mode==='فردي'?qty:1,keys=[];
         for(let k=0;k<n;k++)keys.push(base+(n>1?'|'+k:''));
@@ -69,33 +69,24 @@ function xlParse(wb){
   }
   return out;
 }
-async function xlLoad(f){
-  if(!f)return;
-  if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
-  let r;try{r=xlParse(XLSX.read(await f.arrayBuffer()))}catch(e){alert('تعذر قراءة الملف: '+e.message);return}
-  if(!r.hasA&&!r.hasS){alert('مش لاقي ورقة «الأصول» أو «المخزن» بالعناوين المتوقعة. استخدم «تحميل النموذج» ولا تغيّر العناوين.');return}
-  r.file=f.name;xi=r;render();
+
+/* معاينة الورقتين (جزء من معاينة الاستيراد الموحّد) */
+function vXlPreview(){
+  if(!xi||!(xi.hasA||xi.hasS))return'';
+  const cr=xi.rows.filter(r=>r.action==='create'),up=xi.rows.filter(r=>r.action==='update'),sk=xi.rows.filter(r=>r.action==='skip');
+  const nInd=cr.filter(r=>r.mode==='فردي').reduce((t,r)=>t+r.n,0),nGrp=cr.filter(r=>r.mode==='مجموعة').length;
+  const sc=xi.stock.filter(r=>r.action==='create').length,su=xi.stock.filter(r=>r.action==='update').length;
+  let h=`<div class="card" style="margin:10px 0"><b>ورقتا «الأصول» و«المخزن»</b><div class="grid" style="margin:8px 0"><div class="k s-ok"><b>${nInd}</b>أصل فردي جديد</div><div class="k s-ok"><b>${nGrp}</b>مجموعة جديدة</div><div class="k"><b>${up.length}</b>تحديث أصل موجود</div><div class="k"><b>${sk.length}</b>متخطى (مكرر)</div><div class="k ${xi.err.length?'s-bad':''}"><b>${xi.err.length}</b>سطر فيه خطأ</div><div class="k"><b>${sc}</b>صنف مخزن جديد</div><div class="k"><b>${su}</b>تحديث رصيد صنف</div><div class="k ${xi.stErr.length?'s-bad':''}"><b>${xi.stErr.length}</b>خطأ بالمخزن</div></div>`;
+  if(xi.err.length||xi.stErr.length)h+=`<div class="card s-bad" style="margin-bottom:8px"><b>أخطاء (الأسطر دي مش هتتستورد):</b><br>${xi.err.slice(0,30).map(e=>'الأصول – سطر '+e.row+': '+esc(e.msg)).concat(xi.stErr.slice(0,20).map(e=>'المخزن – سطر '+e.row+': '+esc(e.msg))).join('<br>')}${xi.err.length>30?'<br>… وأخطاء أخرى':''}</div>`;
+  const show=xi.rows.filter(r=>r.action!=='skip');
+  if(show.length)h+=`<div class="wrap" style="max-height:260px"><table><tr>${['سطر','الإجراء','الكود','النوع','الاسم','الطريقة','العدد','الموقع'].map(x=>`<th>${x}</th>`).join('')}</tr>${show.slice(0,40).map(r=>`<tr><td>${r.row}</td><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث'}</td><td>${esc(r.code||'تلقائي')}</td><td>${esc(r.type)}</td><td class="l">${esc(r.name)}</td><td>${r.mode}</td><td>${r.mode==='مجموعة'?r.qty:r.n||1}</td><td class="l">${esc(r.loc)}</td></tr>`).join('')}</table></div>${show.length>40?'<div class="msg">معروض أول 40 سطر فقط.</div>':''}`;
+  return h+`<div class="msg hint" style="margin-top:6px">التحديث بيغيّر الخانات المكتوبة فقط ولا يمسح الفاضي. رصيد المخزن الموجود بيتحدّث بالقيمة اللي في الملف.</div></div>`;
 }
-function xlCancel(){xi=null;render()}
-function vXlImport(){
-  let h=`<div class="card addf"><b>استيراد من نموذج Excel (أصول فردية ومجموعات + مخزن)</b><div class="msg hint">حمّل النموذج، املأه بره البرنامج، وارفعه هنا. هتشوف معاينة قبل أي حفظ.</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="tplDownload()">تحميل النموذج</button><label class="btn" style="flex-direction:row">اختيار الملف المملوء<input type="file" accept=".xlsx" onchange="xlLoad(this.files[0]);this.value=''" hidden></label></div>`;
-  if(xi){
-    const cr=xi.rows.filter(r=>r.action==='create'),up=xi.rows.filter(r=>r.action==='update'),sk=xi.rows.filter(r=>r.action==='skip');
-    const nInd=cr.filter(r=>r.mode==='فردي').reduce((t,r)=>t+r.n,0),nGrp=cr.filter(r=>r.mode==='مجموعة').length;
-    const sc=xi.stock.filter(r=>r.action==='create').length,su=xi.stock.filter(r=>r.action==='update').length;
-    const can=cr.length+up.length+xi.stock.length>0;
-    h+=`<div style="margin-top:10px"><b>معاينة الملف: ${esc(xi.file)}</b></div><div class="grid" style="margin:8px 0"><div class="k s-ok"><b>${nInd}</b>أصل فردي جديد</div><div class="k s-ok"><b>${nGrp}</b>مجموعة جديدة</div><div class="k"><b>${up.length}</b>تحديث أصل موجود</div><div class="k"><b>${sk.length}</b>متخطى (مكرر)</div><div class="k ${xi.err.length?'s-bad':''}"><b>${xi.err.length}</b>سطر فيه خطأ</div><div class="k"><b>${sc}</b>صنف مخزن جديد</div><div class="k"><b>${su}</b>تحديث رصيد صنف</div><div class="k ${xi.stErr.length?'s-bad':''}"><b>${xi.stErr.length}</b>خطأ بالمخزن</div></div>`;
-    if(xi.err.length||xi.stErr.length)h+=`<div class="card s-bad" style="margin-bottom:8px"><b>أخطاء (الأسطر دي مش هتتستورد):</b><br>${xi.err.slice(0,30).map(e=>'الأصول – سطر '+e.row+': '+esc(e.msg)).concat(xi.stErr.slice(0,20).map(e=>'المخزن – سطر '+e.row+': '+esc(e.msg))).join('<br>')}${xi.err.length>30?'<br>… وأخطاء أخرى':''}</div>`;
-    const show=xi.rows.filter(r=>r.action!=='skip').slice(0,40);
-    if(show.length)h+=`<div class="wrap" style="max-height:260px"><table><tr>${['سطر','الإجراء','الكود','النوع','الاسم','الطريقة','العدد','الموقع'].map(x=>`<th>${x}</th>`).join('')}</tr>${show.map(r=>`<tr><td>${r.row}</td><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث'}</td><td>${esc(r.code||'تلقائي')}</td><td>${esc(r.type)}</td><td class="l">${esc(r.name)}</td><td>${r.mode}</td><td>${r.mode==='مجموعة'?r.qty:r.n||1}</td><td class="l">${esc(r.loc)}</td></tr>`).join('')}</table></div>${xi.rows.filter(r=>r.action!=='skip').length>40?'<div class="msg">معروض أول 40 سطر فقط.</div>':''}`;
-    h+=`<div class="msg hint" style="margin-top:6px">التحديث بيغيّر الخانات المكتوبة فقط ولا يمسح الفاضي. رصيد المخزن الموجود بيتحدّث بالقيمة اللي في الملف.</div><div class="row" style="margin-top:8px"><button class="btn" ${can?'':'disabled'} onclick="xlApply()">تأكيد الاستيراد</button><button class="btn alt" onclick="xlCancel()">إلغاء</button></div>`;
-  }
-  return h+`<div id="xlmsg" class="msg"></div></div>`;
-}
-async function xlApply(){
-  if(!xi)return;
-  if(!navigator.onLine){alert('لازم تكون متصل بالإنترنت أثناء الاستيراد');return}
+const xlCount=()=>xi?xi.rows.filter(r=>r.action==='create'||r.action==='update').length+xi.stock.length:0;
+/* تجهيز عمليات الحفظ (من غير تنفيذها) – بتتنفذ مرة واحدة من الاستيراد الموحّد */
+function xlBuild(){
   const jobs=[];let cA=0,cG=0,uA=0,cS=0,uS=0;
+  if(!xi)return{jobs,cA,cG,uA,cS,uS};
   for(const r of xi.rows){
     if(r.action==='update'){
       const p={mode:r.mode,name:r.name,type:r.type};
@@ -117,12 +108,5 @@ async function xlApply(){
     if(r.action==='update'){jobs.push(()=>db.collection('stock').doc(r.id).update(o));uS++}
     else{jobs.push(()=>db.collection('stock').doc('st'+Date.now()+'-'+i+'-'+DEV).set(o));cS++}
   });
-  const msg=document.getElementById('xlmsg');
-  try{
-    for(let i=0;i<jobs.length;i+=15){await Promise.all(jobs.slice(i,i+15).map(f=>f()));if(msg)msg.textContent='جاري الحفظ… '+Math.min(i+15,jobs.length)+' من '+jobs.length}
-  }catch(e){alert('حصل خطأ أثناء الحفظ: '+e.message+'\nراجع السجل وأعد الاستيراد (الأسطر المكررة بتتخطى تلقائياً).');return}
-  xi=null;render();
-  toast('تم الاستيراد ✓ – أصول '+cA+' · مجموعات '+cG+' · تحديث '+uA+' · مخزن '+(cS+uS));
+  return{jobs,cA,cG,uA,cS,uS};
 }
-xlApply=noLog(xlApply);
-

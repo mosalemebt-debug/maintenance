@@ -20,12 +20,13 @@ function mxSpec(t){
 const mxTypes=()=>ATY.filter(t=>t!=='تكييف');
 function mxFindMatrix(ws){
   const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
-  for(let i=0;i<Math.min(raw.length,15);i++){const h=raw[i].map(XS),fi=h.findIndex(c=>c.startsWith('الدور')),pi=h.findIndex(c=>c.startsWith('المكان'));if(fi>=0&&pi>=0)return{raw,hi:i,fi,pi,h}}
+  for(let i=0;i<Math.min(raw.length,15);i++){const h=raw[i].map(XS),fi=h.findIndex(c=>c.startsWith('الدور')),pi=h.findIndex(c=>c.startsWith('المكان'));if(fi>=0&&pi>=0){if(h.some(c=>/^(الكود|طريقة|النوع|الاسم|وحدة)/.test(c)))return null;return{raw,hi:i,fi,pi,h}}}
   return null;
 }
+const MX_SKIP=/^(ملاحظات|تعليمات|المواقع|القوائم|الأصول|المخزن|أصول التكييف|أعطال التكييف)$/;
 function mxParse(wb){
   const m={cols:[],data:[],details:[],note:[]};let mName=null;
-  for(const name of wb.SheetNames){const ws=wb.Sheets[name];if(!ws)continue;const M=mxFindMatrix(ws);if(!M)continue;mName=name;
+  for(const name of wb.SheetNames){const ws=wb.Sheets[name];if(!ws||MX_SKIP.test(String(name).trim()))continue;const M=mxFindMatrix(ws);if(!M)continue;mName=name;
     const{raw,hi,fi,pi,h}=M,W=Math.max(...raw.slice(0,hi+3).map(r=>r.length));
     const sub0=raw[hi+1]||[],hasSub=XS(sub0[pi])===''&&sub0.some(c=>/^(العدد|نوع)/.test(XS(c))),sub=hasSub?sub0.map(XS):[],start=hasSub?hi+2:hi+1;
     const body=raw.slice(start).filter(r=>XS(r[pi])!==''),isNum=v=>typeof v==='number'||/^[\d.\s]*$/.test(XS(v));
@@ -48,7 +49,7 @@ function mxParse(wb){
     break;
   }
   if(!mName)return null;
-  for(const name of wb.SheetNames){if(name===mName)continue;const ws=wb.Sheets[name];if(!ws)continue;
+  for(const name of wb.SheetNames){if(name===mName||MX_SKIP.test(String(name).trim()))continue;const ws=wb.Sheets[name];if(!ws||xlSheet(ws,['النوع','الاسم'])||xlSheet(ws,['الصنف','الرصيد'])||xlSheet(ws,['الاسم','القدرة']))continue;
     XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true}).forEach((r,i)=>{
       if(XS(r[0])===''||XS(r[4])==='')return;if(XS(r[0]).startsWith('الصنف'))return;
       m.details.push({row:i+1,item:XS(r[0]),brand:XS(r[1]),model:XS(r[2]),inst:yearOf(r[3])||'',locs:XS(r[4]).split(/\s*[-–—،\n]\s*/).map(XS).filter(Boolean)});
@@ -97,14 +98,6 @@ function mxCompute(){
   mx.unset=mx.cols.filter(c=>!c.type&&mx.data.some(d=>d.qty[mx.cols.indexOf(c)]>0));
   mx.rows=rows;mx.warn=[...new Set(warn)];
 }
-async function mxLoad(f){
-  if(!f)return;
-  if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
-  let m;try{m=mxParse(XLSX.read(await f.arrayBuffer()))}catch(e){alert('تعذر قراءة الملف: '+e.message);return}
-  if(!m||!m.cols.length){alert('مش لاقي جدول فيه عمودين «الدور» و«المكان» وبعدهم أعمدة الأصناف. استخدم «تحميل نموذج الحصر».');return}
-  m.file=f.name;mx=m;mxCompute();render();
-}
-function mxCancel(){mx=null;render()}
 function mxSet(i,k,v){const c=mx.cols[i];c[k]=v;if(k==='type')c.mode=v&&GRP_TYPES.includes(v)?'مجموعة':'فردي';mxCompute();render()}
 /* ===== شكل الحصر الموحّد (الهيدر): صف أسماء الأصناف + صف «العدد / نوع / قدرة» – للقالب والتصدير ===== */
 const MX_STD=[['باب بلكونة المونتال',0],['شباك المونتال',0],['مكتب بمشتملاته (مكتب + كرسي شبك بعجل + 2 كرسي جلد + ترابيزة صغيرة خشب)',0],['سرير مريض',0],['سرير كهربا مريض',0],['مرتبة سرير',0],['حوض',1],['خلاط',1],['كشاف 60*60',1],['كشاف بنل',1],['لمبة كاسة',1],['باب غرفة (كالون وأكرة ومفصلات)',0],['باب حمام (كالون وأكرة ومفصلات)',0],['كرسي عجل طبيب',0],['كرسي جلد',0],['كنب جلد',0],['ترابيزة',0],['كمود (ترابيزة جانبية)',0],['ثلاجة ميني بار',0],['دولاب',0],['شاشة',1],['ستارة رول',0],['ستارة سحب',0],['ستارة واتر بروف سحب',0],['قاعدة',1],['دش (سماعة وخلاط دش)',1],['سخان',1],['شفاط',1]];
@@ -144,7 +137,8 @@ function mxZip(files){
   const end=Uint8Array.from([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdl),...u32(off),0,0]);
   const parts=[...out,...cd,end],tot=parts.reduce((a,b)=>a+b.length,0),r=new Uint8Array(tot);let p=0;parts.forEach(b=>{r.set(b,p);p+=b.length});return r;
 }
-function mxXlsx(cols,rows,notes,locs){
+function mxXlsx(cols,rows,notes,locs,extra){
+  const ex=extra||[];
   const X=s=>String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const L=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
   const str=(r,c,t,s)=>`<c r="${L(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`,numc=(r,c,v,s)=>`<c r="${L(c)}${r}" s="${s}"><v>${v}</v></c>`;
@@ -168,26 +162,22 @@ function mxXlsx(cols,rows,notes,locs){
   const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const styles=`${H}<styleSheet xmlns="${NS}"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return mxZip([
-    {name:'[Content_Types].xml',data:`${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${lr.length?'<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>':''}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
+    {name:'[Content_Types].xml',data:`${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${lr.length?'<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>':''}${ex.map((e,i)=>`<Override PartName="/xl/worksheets/sheet${10+i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
     {name:'_rels/.rels',data:`${H}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
-    {name:'xl/workbook.xml',data:`${H}<workbook xmlns="${NS}" xmlns:r="${RN}"><bookViews><workbookView/></bookViews><sheets><sheet name="حصر الغرف" sheetId="1" r:id="rId1"/><sheet name="ملاحظات" sheetId="2" r:id="rId2"/>${lr.length?'<sheet name="المواقع" sheetId="3" r:id="rId4"/>':''}</sheets></workbook>`},
-    {name:'xl/_rels/workbook.xml.rels',data:`${H}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RN}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${RN}/styles" Target="styles.xml"/>${lr.length?`<Relationship Id="rId4" Type="${RN}/worksheet" Target="worksheets/sheet3.xml"/>`:''}</Relationships>`},
-    {name:'xl/styles.xml',data:styles},{name:'xl/worksheets/sheet1.xml',data:sh1v},{name:'xl/worksheets/sheet2.xml',data:sh2},...(lr.length?[{name:'xl/worksheets/sheet3.xml',data:sh3}]:[])]);
+    {name:'xl/workbook.xml',data:`${H}<workbook xmlns="${NS}" xmlns:r="${RN}"><bookViews><workbookView/></bookViews><sheets><sheet name="حصر الغرف" sheetId="1" r:id="rId1"/>${ex.map((e,i)=>`<sheet name="${X(e.name)}" sheetId="${10+i}" r:id="rId${10+i}"/>`).join('')}<sheet name="ملاحظات" sheetId="2" r:id="rId2"/>${lr.length?'<sheet name="المواقع" sheetId="3" r:id="rId4"/>':''}</sheets></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels',data:`${H}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RN}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${RN}/styles" Target="styles.xml"/>${ex.map((e,i)=>`<Relationship Id="rId${10+i}" Type="${RN}/worksheet" Target="worksheets/sheet${10+i}.xml"/>`).join('')}${lr.length?`<Relationship Id="rId4" Type="${RN}/worksheet" Target="worksheets/sheet3.xml"/>`:''}</Relationships>`},
+    {name:'xl/styles.xml',data:styles},{name:'xl/worksheets/sheet1.xml',data:sh1v},{name:'xl/worksheets/sheet2.xml',data:sh2},...ex.map((e,i)=>({name:'xl/worksheets/sheet'+(10+i)+'.xml',data:e.xml})),...(lr.length?[{name:'xl/worksheets/sheet3.xml',data:sh3}]:[])]);
 }
 const mxSave=(name,u8)=>dl(name,u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.length));
-function mxTplDownload(){
-  const cols=mxItems().map(x=>({h:x.h,txt:!!x.txt})),rows=[{f:'',p:'',cells:{}},{f:'',p:'',cells:{}},{f:'',p:'',cells:{}}];
-  mxSave('نموذج_حصر_الغرف.xlsx',mxXlsx(cols,rows,MX_NOTES,locRows()));
-}
 /* تصدير الأصول بنفس شكل الاستيراد: صف لكل مكان وعمود لكل صنف بالعدد + نوع/قدرة (أصول الغرف فقط، بدون التكييف) */
 function mxExportModel(){
-  const F=['الدور الأرضي','الدور الأول','الدور الثاني'],items=new Map(),places=new Map();
+  const F=['الدور الأرضي','الدور الأول','الدور الثاني'],items=new Map(),places=new Map(),rest=[];
   mxItems().forEach(x=>{const ik=nk(x.h);if(!items.has(ik))items.set(ik,{h:x.h,type:x.type||'',txt:!!x.txt,ik,cfg:true})});
   assets.filter(a=>!isAC(a)&&a.stat!=='مُكهّن').forEach(a=>{
     let hdr=String(a.name||'').trim();const kp=String(a.impKey||'').split('|');
     if(kp[0]==='mx'&&kp.length===5)hdr=hdr.replace(/\s\d+$/,'');
     if(a.src==='استيراد حصر الغرف'&&a.notes)hdr=hdr+' ('+a.notes+')';
-    const ik=nk(hdr);if(!items.has(ik)&&!mxGuess(String(a.name||'')))return;
+    const ik=nk(hdr);if(!items.has(ik)&&!mxGuess(String(a.name||''))){rest.push(a);return}
     let f=a.f||'',p=a.r||'';
     if(!f||!p){const ps=String(a.loc||'').split(' – ').map(x=>x.trim()).filter(Boolean);if(ps.length>1){f=f||fixFloor(ps[0]);p=p||ps.slice(1).join(' – ')}else{p=p||ps[0]||'عام'}}
     f=fixFloor(f);
@@ -199,32 +189,32 @@ function mxExportModel(){
   });
   const list=[...items.values()],idx=new Map(list.map((it,i)=>[it.ik,i]));
   const rows=[...places.values()].sort((x,y)=>x.fo-y.fo||x.n-y.n).map(pl=>{const cells={};pl.cells.forEach((v,k)=>{cells[idx.get(k)]={q:v.q,t:v.ts.join(' / ')}});return{f:pl.f,p:pl.p,cells}});
-  return{cols:list.map(it=>({h:it.h,txt:it.txt})),rows};
+  return{cols:list.map(it=>({h:it.h,txt:it.txt})),rows,rest};
 }
 function mxExport(){
   const m=mxExportModel();if(!m.rows.length){alert('مفيش أصول غرف بأماكن تتصدّر');return}
   mxSave('حصر_الغرف_'+ymd(new Date())+'.xlsx',mxXlsx(m.cols,m.rows,MX_NOTES,locRows()));toast('تم تجهيز حصر الغرف: '+m.rows.length+' مكان · '+m.cols.length+' صنف');
 }
-function vMxImport(){
-  let h=`<div class="card addf"><b>استيراد حصر الغرف (جدول: الدور / المكان × الأصناف بالأعداد)</b><div class="msg hint">نفس شكل ملفك: صف لكل مكان، وعمود لكل صنف (كشاف، باب، حوض، سخان...) بالعدد، وورقة تانية اختيارية فيها الماركة والمقاس والسنة والأماكن. هتشوف معاينة وتحدد نوع كل عمود قبل أي حفظ. التكييف مالوش دعوة بالاستيراد ده (له صفحته).</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="mxTplDownload()">تحميل نموذج الحصر</button><label class="btn" style="flex-direction:row">اختيار ملف الحصر<input type="file" accept=".xlsx" onchange="mxLoad(this.files[0]);this.value=''" hidden></label></div>`;
-  if(mx){
-    const cr=mx.rows.filter(r=>r.action==='create'),up=mx.rows.filter(r=>r.action==='update'),sk=mx.rows.filter(r=>r.action==='skip');
-    const nI=cr.filter(r=>r.mode==='فردي').reduce((t,r)=>t+r.n,0),nG=cr.filter(r=>r.mode==='مجموعة').length,show=mx.rows.filter(r=>r.action!=='skip');
-    h+=`<div style="margin-top:10px"><b>معاينة الملف: ${esc(mx.file)}</b> · ${mx.data.length} مكان · ${mx.cols.length} عمود</div>
+function vMxPreview(){
+  if(!mx)return'';
+  const cr=mx.rows.filter(r=>r.action==='create'),up=mx.rows.filter(r=>r.action==='update'),sk=mx.rows.filter(r=>r.action==='skip');
+  const nI=cr.filter(r=>r.mode==='فردي').reduce((t,r)=>t+r.n,0),nG=cr.filter(r=>r.mode==='مجموعة').length,show=mx.rows.filter(r=>r.action!=='skip');
+  let h=`<div class="card" style="margin:10px 0"><b>ورقة «حصر الغرف»</b> · ${mx.data.length} مكان · ${mx.cols.length} عمود
+    <div class="msg hint">حدد نوع كل عمود قبل التأكيد (العمود اللي نوعه «تجاهل» مش هيتسجل).</div>
     <div class="wrap" style="max-height:280px;margin:8px 0"><table><tr><th>العمود</th><th>الاسم اللي هيتسجل</th><th>النوع</th><th>طريقة التسجيل</th></tr>${mx.cols.map((c,i)=>`<tr><td class="l">${esc(c.h)}${c.tj>=0?'<div class="msg">+ عمود نوع/ماركة</div>':''}</td><td><input value="${esc(c.name)}" onchange="mxSet(${i},'name',this.value)" style="min-width:140px"></td><td><select onchange="mxSet(${i},'type',this.value)"><option value="">— تجاهل العمود —</option>${mxTypes().map(t=>`<option ${c.type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></td><td><select onchange="mxSet(${i},'mode',this.value)">${['فردي','مجموعة'].map(o=>`<option ${c.mode===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`;
-    if(mx.unset.length)h+=`<div class="card s-warn" style="margin-bottom:8px">أعمدة فيها أعداد ونوعها مش محدد (مش هتتسجل): ${mx.unset.map(c=>esc(c.h)).join('، ')}. اختار نوعها من الجدول فوق، ولو النوع مش في القايمة ضيفه من «إضافة نوع أصل».</div>`;
-    h+=`<div class="grid" style="margin:8px 0"><div class="k s-ok"><b>${nI}</b>أصل فردي جديد</div><div class="k s-ok"><b>${nG}</b>مجموعة جديدة</div><div class="k"><b>${up.length}</b>تحديث عدد مجموعة</div><div class="k"><b>${sk.length}</b>متخطى (موجود)</div><div class="k ${mx.warn.length?'s-warn':''}"><b>${mx.warn.length}</b>تنبيه</div></div>`;
-    if(mx.warn.length)h+=`<div class="card s-warn" style="margin-bottom:8px"><b>تنبيهات (راجعها قبل التأكيد):</b><br>${mx.warn.slice(0,30).map(esc).join('<br>')}${mx.warn.length>30?'<br>… وتنبيهات أخرى':''}</div>`;
-    if(show.length)h+=`<div class="wrap" style="max-height:300px"><table><tr>${['الإجراء','النوع','الاسم','الطريقة','العدد','الموقع','الماركة / الموديل / السنة'].map(x=>`<th>${x}</th>`).join('')}</tr>${show.slice(0,60).map(r=>`<tr><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث (كان '+r.old+')'}</td><td>${esc(r.type)}</td><td class="l">${esc(r.name)}</td><td>${r.mode}</td><td>${r.mode==='مجموعة'?r.qty:r.n+(r.n<r.qty?' من '+r.qty:'')}</td><td class="l">${esc(r.loc)}</td><td class="l">${[r.brand,r.model,r.cap?r.cap+' '+r.capu:'',r.inst].filter(Boolean).map(esc).join(' · ')||'—'}</td></tr>`).join('')}</table></div>${show.length>60?'<div class="msg">معروض أول 60 سطر فقط.</div>':''}`;
-    h+=`<div class="row" style="margin-top:8px">${mx.newLocs&&mx.newLocs.length?`<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" ${mx.addLocs!==false?'checked':''} onchange="mx.addLocs=this.checked"> أضف الأماكن الجديدة (${mx.newLocs.length}) لإعدادات المواقع</label>`:''}<button class="btn" ${cr.length+up.length?'':'disabled'} onclick="mxApply()">تأكيد الاستيراد</button><button class="btn alt" onclick="mxCancel()">إلغاء</button></div><div id="mxmsg" class="msg"></div>`;
-  }
+  if(mx.unset.length)h+=`<div class="card s-warn" style="margin-bottom:8px">أعمدة فيها أعداد ونوعها مش محدد (مش هتتسجل): ${mx.unset.map(c=>esc(c.h)).join('، ')}. اختار نوعها من الجدول فوق، ولو النوع مش في القايمة ضيفه من «إضافة نوع أصل».</div>`;
+  h+=`<div class="grid" style="margin:8px 0"><div class="k s-ok"><b>${nI}</b>أصل فردي جديد</div><div class="k s-ok"><b>${nG}</b>مجموعة جديدة</div><div class="k"><b>${up.length}</b>تحديث عدد مجموعة</div><div class="k"><b>${sk.length}</b>متخطى (موجود)</div><div class="k ${mx.warn.length?'s-warn':''}"><b>${mx.warn.length}</b>تنبيه</div></div>`;
+  if(mx.warn.length)h+=`<div class="card s-warn" style="margin-bottom:8px"><b>تنبيهات (راجعها قبل التأكيد):</b><br>${mx.warn.slice(0,30).map(esc).join('<br>')}${mx.warn.length>30?'<br>… وتنبيهات أخرى':''}</div>`;
+  if(show.length)h+=`<div class="wrap" style="max-height:300px"><table><tr>${['الإجراء','النوع','الاسم','الطريقة','العدد','الموقع','الماركة / الموديل / السنة'].map(x=>`<th>${x}</th>`).join('')}</tr>${show.slice(0,60).map(r=>`<tr><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث (كان '+r.old+')'}</td><td>${esc(r.type)}</td><td class="l">${esc(r.name)}</td><td>${r.mode}</td><td>${r.mode==='مجموعة'?r.qty:r.n+(r.n<r.qty?' من '+r.qty:'')}</td><td class="l">${esc(r.loc)}</td><td class="l">${[r.brand,r.model,r.cap?r.cap+' '+r.capu:'',r.inst].filter(Boolean).map(esc).join(' · ')||'—'}</td></tr>`).join('')}</table></div>${show.length>60?'<div class="msg">معروض أول 60 سطر فقط.</div>':''}`;
+  if(mx.newLocs&&mx.newLocs.length)h+=`<label style="flex-direction:row;align-items:center;gap:6px;margin-top:6px"><input type="checkbox" ${mx.addLocs!==false?'checked':''} onchange="mx.addLocs=this.checked"> أضف الأماكن الجديدة (${mx.newLocs.length}) لإعدادات المواقع</label>`;
   return h+'</div>';
 }
-async function mxApply(){
-  if(!mx)return;
-  if(!navigator.onLine){alert('لازم تكون متصل بالإنترنت أثناء الاستيراد');return}
+const mxCount=()=>mx?mx.rows.filter(r=>r.action==='create'||r.action==='update').length:0;
+async function mxSaveLocs(){if(mx&&mx.newLocs&&mx.newLocs.length&&mx.addLocs!==false)await saveSet('locations',{rows:[...locRows(),...mx.newLocs.map(x=>({b:LOC_B,f:x.f,d:'',r:x.p}))]})}
+/* تجهيز عمليات حفظ الحصر (بتتنفذ من الاستيراد الموحّد) */
+function mxBuild(){
   const jobs=[];let cI=0,cG=0,uG=0;
-  if(mx.newLocs&&mx.newLocs.length&&mx.addLocs!==false)await saveSet('locations',{rows:[...locRows(),...mx.newLocs.map(x=>({b:LOC_B,f:x.f,d:'',r:x.p}))]});
+  if(!mx)return{jobs,cI,cG,uG};
   for(const r of mx.rows){
     if(r.action==='update'){
       const p={qty:r.qty};if(r.brand)p.brand=r.brand;if(r.model)p.model=r.model;if(r.cap){p.cap=r.cap;p.capu=r.capu}if(r.inst)p.inst=r.inst;
@@ -236,11 +226,5 @@ async function mxApply(){
       else r.keys.forEach(({k,key})=>{const code=nextCodes(r.type,1)[0],id='as_'+code,o=mk(code,r.name+(r.qty>1?' '+(k+1):''),key);assets.push({id,...o});jobs.push(()=>db.collection('assets').doc(id).set(o));cI++});
     }
   }
-  const msg=document.getElementById('mxmsg');
-  window.NOLOG=true;
-  try{
-    for(let i=0;i<jobs.length;i+=15){await Promise.all(jobs.slice(i,i+15).map(f=>f()));if(msg)msg.textContent='جاري الحفظ… '+Math.min(i+15,jobs.length)+' من '+jobs.length}
-  }catch(e){window.NOLOG=false;alert('حصل خطأ أثناء الحفظ: '+e.message+'\nأعد الاستيراد (الموجود بيتخطى تلقائياً).');return}
-  window.NOLOG=false;
-  mx=null;render();toast('تم الاستيراد ✓ – أصول فردية '+cI+' · مجموعات '+cG+' · تحديث '+uG);
+  return{jobs,cI,cG,uG};
 }
