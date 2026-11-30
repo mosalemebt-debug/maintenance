@@ -1,10 +1,13 @@
 /* الحضور والانصراف (لمدير الصيانة) */
 /* ---------- الحضور والانصراف ---------- */
-/* القواعد: الدوام 8 ساعات من أول حضور، أيام العمل الأحد→الخميس، وإذنين في الشهر كل إذن ساعتين */
-const ATT={shift:480,permMin:120,permMax:2,work:[0,1,2,3,4]};
+/* القواعد: الدوام 8 ساعات من أول حضور، أيام العمل الأحد→الخميس، وإذنين في الشهر كل إذن ساعتين. الشهر بيبدأ يوم 21 وينتهي يوم 20 ويتسمّى باسم الشهر اللي بينتهي فيه */
+const ATT={shift:480,permMin:120,permMax:2,work:[0,1,2,3,4],startDay:21};
 const ATT_TYPES=[['work','دوام'],['leave','إجازة'],['holiday','عطلة رسمية']];
 const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-let attendance=[],attM=ymd(new Date()).slice(0,7);
+/* مفتاح الفترة 'YYYY-MM' = الشهر اللي بتنتهي فيه (مثلاً 2026-11 = من 21/10 إلى 20/11) */
+const attPer=d=>{const [y,m,dd]=d.split('-').map(Number),t=new Date(y,m-1+(dd>=ATT.startDay?1:0),1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')};
+const attRange=p=>{const [y,m]=p.split('-').map(Number);return[ymd(new Date(y,m-2,ATT.startDay)),ymd(new Date(y,m-1,ATT.startDay-1))]};
+let attendance=[],attM=attPer(ymd(new Date()));
 const attRec=d=>attendance.find(x=>x.id===d)||null;
 const hm=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?(+m[1])*60+(+m[2]):null};
 const t12=t=>{const n=hm(t);if(n===null)return '—';const h=Math.floor(n/60),m=n%60;return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'ص':'م')};
@@ -34,15 +37,14 @@ function attCalc(d,r){
 }
 /* حساب الشهر (لحد النهاردة) */
 function attMonth(m){
-  const [Y,M]=m.split('-').map(Number),n=new Date(Y,M,0).getDate(),today=ymd(new Date());
-  const days=[];
-  for(let i=1;i<=n;i++){const d=m+'-'+String(i).padStart(2,'0');if(d>today)break;days.push(attCalc(d,attRec(d)))}
+  const [s0,e0]=attRange(m),today=ymd(new Date()),days=[];
+  for(const t=new Date(s0+'T12:00:00');;t.setDate(t.getDate()+1)){const d=ymd(t);if(d>e0||d>today)break;days.push(attCalc(d,attRec(d)))}
   /* الأيام اللي قبل أول تسجيل في البرنامج مش بتتحسب «غير مسجّلة» */
   const first=attendance.map(x=>x.id).sort()[0];
   days.forEach(x=>{if(x.st==='غير مسجّل'&&(!first||x.d<first))x.st='قبل بدء التسجيل'});
   const done=days.filter(x=>x.worked!==null);
   const worked=done.reduce((s,x)=>s+x.worked,0),req=done.reduce((s,x)=>s+x.req,0);
-  const permUsed=attendance.filter(x=>x.id.slice(0,7)===m&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
+  const permUsed=attendance.filter(x=>attPer(x.id)===m&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
   return{days,done:done.length,worked,req,net:worked-req,permUsed,
     missing:days.filter(x=>x.st==='غير مسجّل').length,incomplete:days.filter(x=>x.st==='انصراف ناقص').length};
 }
@@ -52,8 +54,8 @@ async function attSet(d,k,v){
   const old=attRec(d)||{},o={type:'work',...old,date:d};delete o.id;
   if(k==='perm'){
     v=+v||0;
-    const used=attendance.filter(x=>x.id!==d&&x.id.slice(0,7)===d.slice(0,7)&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
-    if(used+v>ATT.permMax){alert('مسموح بـ '+ATT.permMax+' إذن في الشهر (كل إذن '+(ATT.permMin/60)+' ساعة). المستخدم قبل كده '+used+'.');return render()}
+    const used=attendance.filter(x=>x.id!==d&&attPer(x.id)===attPer(d)&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
+    if(used+v>ATT.permMax){alert('مسموح بـ '+ATT.permMax+' إذن في الشهر (من 21 لـ 20) (كل إذن '+(ATT.permMin/60)+' ساعة). المستخدم قبل كده '+used+'.');return render()}
   }
   o[k]=v;
   if(k==='type'&&v!=='work')o.perm=0;
@@ -68,8 +70,10 @@ async function attDel(d){
   await db.collection('attendance').doc(d).delete();render();
 }
 async function attNow(k){
-  const d=ymd(new Date()),t=nowHM(),r=attRec(d)||{};
-  if(r[k]&&!confirm('فيه '+(k==='in'?'حضور':'انصراف')+' مسجّل النهاردة الساعة '+t12(r[k])+'. تستبدله بالوقت الحالي؟'))return;
+  const d=ymd(new Date()),el=document.getElementById('ni_atime'),t=el&&el.value?el.value:nowHM(),r=attRec(d)||{};
+  if(hm(t)===null){alert('الوقت غير صحيح');return}
+  if(el)el.value='';
+  if(r[k]&&!confirm('فيه '+(k==='in'?'حضور':'انصراف')+' مسجّل النهاردة الساعة '+t12(r[k])+'. تستبدله بـ '+t12(t)+'؟'))return;
   if(k==='out'&&!r.in&&!confirm('مفيش حضور مسجّل النهاردة. تسجل الانصراف برضه؟'))return;
   if(r.type&&r.type!=='work')await attSet(d,'type','work');
   await attSet(d,k,t);
@@ -91,25 +95,26 @@ setInterval(()=>{if(tab==='att')attTick()},30000);
 
 /* الواجهة */
 function attTodayCard(){
-  const d=ymd(new Date()),r=attRec(d),c=attCalc(d,r),mo=attMonth(d.slice(0,7));
+  const d=ymd(new Date()),r=attRec(d),c=attCalc(d,r),mo=attMonth(attPer(d));
   const left=ATT.permMax-mo.permUsed;
+  const tm='<label>الوقت (سيبه فاضي = الوقت الحالي)<input type="time" id="ni_atime"></label>';
   let body;
-  if(c.type!=='work')body=`<div class="msg">النهاردة مسجّل «${c.st}». لو جيت الشغل اضغط تسجيل حضور وهيتحول لدوام.</div><div class="row" style="margin-top:8px"><button class="btn" onclick="attNow('in')">✅ تسجيل حضور الآن</button></div>`;
-  else if(c.a===null)body=`<div class="row"><button class="btn" onclick="attNow('in')">✅ تسجيل حضور الآن</button></div>`;
+  if(c.type!=='work')body=`<div class="msg">النهاردة مسجّل «${c.st}». لو جيت الشغل اضغط تسجيل حضور وهيتحول لدوام.</div><div class="row" style="margin-top:8px">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
+  else if(c.a===null)body=`<div class="row">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
   else if(c.b===null)body=`<div class="grid"><div class="k">حضرت الساعة<b>${t12(r.in)}</b></div><div class="k s-warn">الانصراف المتوقع<b>${c.exp!==null?t12n(c.exp):'—'}</b></div></div>
     ${c.exp!==null?`<div class="msg" style="margin:8px 0"><b id="att_left">${attLeftTxt(c)}</b></div>`:''}
-    <div class="row"><button class="btn" onclick="attNow('out')">🚪 تسجيل انصراف الآن</button></div>`;
+    <div class="row">${tm}<button class="btn" onclick="attNow('out')">🚪 تسجيل الانصراف</button></div>`;
   else body=`<div class="grid"><div class="k">الحضور<b>${t12(r.in)}</b></div><div class="k">الانصراف<b>${t12(r.out)}</b></div><div class="k">المدة الفعلية<b dir="ltr">${dur(c.worked)}</b></div><div class="k ${c.diff>=0?'s-ok':'s-bad'}">الفرق عن المطلوب<b>${sdur(c.diff)}</b></div></div>
-    <div class="row" style="margin-top:8px"><button class="btn alt" onclick="attNow('out')">تعديل الانصراف للوقت الحالي</button></div>`;
+    <div class="row" style="margin-top:8px">${tm}<button class="btn alt" onclick="attNow('out')">تعديل الانصراف</button></div>`;
   const pe=c.type==='work'?`<div class="row" style="margin-top:8px"><label>أذونات النهاردة<select onchange="attSet('${d}','perm',this.value)">${[0,1,2].map(i=>`<option value="${i}" ${c.perm===i?'selected':''}>${i===0?'بدون إذن':i===1?'إذن واحد (ساعتين)':'إذنين (4 ساعات)'}</option>`).join('')}</select></label></div>`:'';
   return `<div class="card"><b>النهاردة: ${DAYS[new Date().getDay()]} ${dFmt(d)}</b>
     ${!c.wd?'<div class="msg">النهاردة إجازة أسبوعية (الجمعة والسبت). أي حضور بيتحسب وقت إضافي.</div>':''}
     <div style="margin-top:8px">${body}</div>${pe}
-    <div class="msg" style="margin-top:6px">الأذونات المتبقية هذا الشهر: ${left} من ${ATT.permMax}</div>
-    <div class="msg hint">الدوام ${ATT.shift/60} ساعات من أول حضور (ويتقلل ساعتين مع كل إذن). وقت الجهاز هو اللي بيتسجل.</div></div>`;
+    <div class="msg" style="margin-top:6px">الأذونات المتبقية هذا الشهر (من 21 لـ 20): ${left} من ${ATT.permMax}</div>
+    <div class="msg hint">الدوام ${ATT.shift/60} ساعات من أول حضور (ويتقلل ساعتين مع كل إذن). لو سبت خانة الوقت فاضية بيتسجل وقت الجهاز الحالي، ولو كتبت وقت بيتسجل هو.</div></div>`;
 }
 function vAtt(){
-  const mo=attMonth(attM),[Y,M]=attM.split('-').map(Number);
+  const mo=attMonth(attM),[Y,M]=attM.split('-').map(Number),[rs,re]=attRange(attM);
   const k=(l,v,c='')=>`<div class="k ${c}">${l}<b>${v}</b></div>`;
   const rows=[...mo.days].reverse().map(x=>{
     const r=attRec(x.d)||{},off=x.type!=='work',dis=off?'disabled':'';
@@ -124,10 +129,10 @@ function vAtt(){
     <td class="l"><input value="${esc(r.note||'')}" onchange="attSet('${x.d}','note',this.value)"></td>
     <td>${attendance.some(z=>z.id===x.d)?`<button class="btn sm alt" onclick="attDel('${x.d}')">✕</button>`:''}</td></tr>`}).join('');
   const heads=['التاريخ','اليوم','النوع','الحضور','الانصراف','عدد الأذونات','الانصراف المتوقع','المدة الفعلية','الفرق','الحالة','ملاحظات','مسح'];
-  return attTodayCard()+`<div class="card"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}</b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
+  return attTodayCard()+`<div class="card"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
   <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+ATT.permMax,mo.permUsed>=ATT.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
   <div class="msg hint">الرصيد بيتحسب من الأيام المكتملة بس (حضور وانصراف). اليوم الناقص أو غير المسجّل ما بيدخلش في الحساب لحد ما تكمله.</div></div>
-  <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="12">لا توجد أيام في هذا الشهر لحد دلوقتي</td></tr>'}</table></div>`;
+  <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="12">لا توجد أيام في هذه الفترة لحد دلوقتي</td></tr>'}</table></div>`;
 }
 function attExport(){
   if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
