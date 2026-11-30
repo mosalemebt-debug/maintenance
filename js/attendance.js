@@ -113,6 +113,47 @@ function attTodayCard(){
     <div class="msg" style="margin-top:6px">الأذونات المتبقية هذا الشهر (من 21 لـ 20): ${left} من ${ATT.permMax}</div>
     <div class="msg hint">الدوام ${ATT.shift/60} ساعات من أول حضور (ويتقلل ساعتين مع كل إذن). لو سبت خانة الوقت فاضية بيتسجل وقت الجهاز الحالي، ولو كتبت وقت بيتسجل هو.</div></div>`;
 }
+
+/* تعبئة أيام سابقة دفعة واحدة (أيام العمل فقط: الأحد→الخميس) */
+async function attBulk(){
+  const g=i=>(document.getElementById(i)||{}).value||'';
+  const f=g('ab_from'),t=g('ab_to'),tin=g('ab_in'),tout=g('ab_out'),pd=g('ab_perm');
+  if(!f||!t||f>t){alert('حدد فترة صحيحة (من / إلى)');return}
+  if(hm(tin)===null||hm(tout)===null){alert('اكتب وقت الحضور والانصراف');return}
+  const days=[];
+  for(const x=new Date(f+'T12:00:00');ymd(x)<=t;x.setDate(x.getDate()+1)){const d=ymd(x);if(ATT.work.includes(x.getDay()))days.push(d)}
+  if(!days.length){alert('مفيش أيام عمل في الفترة دي');return}
+  if(pd){
+    if(!days.includes(pd)){alert('يوم الإذن لازم يكون يوم عمل داخل الفترة');return}
+    const used=attendance.filter(x=>x.id!==pd&&attPer(x.id)===attPer(pd)&&(x.type||'work')==='work'&&!days.includes(x.id)).reduce((s,x)=>s+(+x.perm||0),0);
+    if(used+1>ATT.permMax){alert('مسموح بـ '+ATT.permMax+' إذن في الشهر. المستخدم قبل كده '+used+'.');return}
+  }
+  const exist=days.filter(d=>{const r=attRec(d);return r&&(r.in||r.out)});
+  if(!confirm('هيتسجل '+days.length+' يوم عمل من '+dFmt(f)+' إلى '+dFmt(t)+' (حضور '+t12(tin)+' / انصراف '+t12(tout)+')'+(pd?'\nويوم '+dFmt(pd)+' إذن ساعتين: الانصراف '+t12n(hm(tin)+ATT.shift-ATT.permMin):'')+(exist.length?'\n\nتنبيه: '+exist.length+' يوم فيهم تسجيل قديم هيتم استبداله.':'')+'\n\nتكمل؟'))return;
+  const b=db.batch();
+  days.forEach(d=>{
+    const o={type:'work',date:d,in:tin,out:tout,perm:0};
+    if(d===pd){o.perm=1;o.out=String(Math.floor(((hm(tin)+ATT.shift-ATT.permMin)%1440)/60)).padStart(2,'0')+':'+String((hm(tin)+ATT.shift-ATT.permMin)%60).padStart(2,'0');o.note='إذن خروج مبكر ساعتين'}
+    const old=attRec(d);if(old&&old.note&&d!==pd)o.note=old.note;
+    b.set(db.collection('attendance').doc(d),o);
+  });
+  await b.commit();
+  toast('تم تسجيل '+days.length+' يوم ✓');
+}
+function attBulkCard(){
+  const [rs,re]=attRange(attM),y=new Date();y.setDate(y.getDate()-1);
+  const to=ymd(y)<re?ymd(y):re;
+  return `<div class="card"><b>تسجيل أيام سابقة دفعة واحدة</b>
+  <div class="msg hint">بيسجّل حضور وانصراف لكل أيام العمل (الأحد→الخميس) في الفترة، ويتخطى الجمعة والسبت. ممكن تحدد يوم فيه إذن ساعتين وبيتحسب انصرافه تلقائي.</div>
+  <div class="row" style="margin-top:8px">
+    <label>من<input type="date" id="ab_from" value="${rs}"></label>
+    <label>إلى<input type="date" id="ab_to" value="${to>=rs?to:rs}"></label>
+    <label>الحضور<input type="time" id="ab_in" value="08:30"></label>
+    <label>الانصراف<input type="time" id="ab_out" value="16:30"></label>
+    <label>يوم فيه إذن ساعتين (اختياري)<input type="date" id="ab_perm"></label>
+    <button class="btn" onclick="attBulk()">تسجيل الأيام</button>
+  </div></div>`;
+}
 function vAtt(){
   const mo=attMonth(attM),[Y,M]=attM.split('-').map(Number),[rs,re]=attRange(attM);
   const k=(l,v,c='')=>`<div class="k ${c}">${l}<b>${v}</b></div>`;
@@ -129,7 +170,7 @@ function vAtt(){
     <td class="l"><input value="${esc(r.note||'')}" onchange="attSet('${x.d}','note',this.value)"></td>
     <td>${attendance.some(z=>z.id===x.d)?`<button class="btn sm alt" onclick="attDel('${x.d}')">✕</button>`:''}</td></tr>`}).join('');
   const heads=['التاريخ','اليوم','النوع','الحضور','الانصراف','عدد الأذونات','الانصراف المتوقع','المدة الفعلية','الفرق','الحالة','ملاحظات','مسح'];
-  return attTodayCard()+`<div class="card"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
+  return attTodayCard()+attBulkCard()+`<div class="card"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
   <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+ATT.permMax,mo.permUsed>=ATT.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
   <div class="msg hint">الرصيد بيتحسب من الأيام المكتملة بس (حضور وانصراف). اليوم الناقص أو غير المسجّل ما بيدخلش في الحساب لحد ما تكمله.</div></div>
   <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="12">لا توجد أيام في هذه الفترة لحد دلوقتي</td></tr>'}</table></div>`;
