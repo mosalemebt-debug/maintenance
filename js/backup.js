@@ -8,7 +8,7 @@ function vBackup(){
   <div id="bkmsg" class="msg"></div></div>
   <div class="card"><div class="msg hint">ملف JSON يحتوي كل البيانات (الإخطارات وطلبات الشراء والمرور اليومي والأصول والمخزن) وهو الذي تُجرى منه الاستعادة. الاستعادة تضيف وتحدّث السجلات الموجودة في الملف ولا تحذف ما غيره.</div></div>`;
 }
-const bkData=()=>({app:'maintenance',v:1,at:new Date().toISOString(),notices,purchases,rounds,settings,assets,stock,jobsheets,assetLog,audit:auditLog});
+const bkData=()=>({app:'maintenance',v:1,at:new Date().toISOString(),notices,purchases,rounds,settings,assets,stock,jobsheets,assetLog,attendance,audit:auditLog});
 function backupJSON(){const d=bkData();dl('نسخة_احتياطية_'+ymd(new Date())+'.json',new Blob([JSON.stringify(d)],{type:'application/json'}));localStorage.setItem('lastBackup',ymd(new Date()));render()}
 function backupXlsx(){
   const wb=XLSX.utils.book_new(),add=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{}]),n);
@@ -18,6 +18,7 @@ function backupXlsx(){
   add('JobSheet',jobsheets.map(j=>({الرقم:j.no,الشركة:j.contractor,التاريخ:j.date,الإخطارات:j.refs,الموقع:j.dept,'نطاق العمل':j.scope,الحالة:j.status,'التكلفة النهائية':j.cost})));
   add('الأصول',assets.map(a=>({الكود:a.code,الاسم:a.name,النوع:a.type,الموقع:a.loc,'قيمة الاستبدال':a.value,الطريقة:a.mode||'فردي',العدد:a.qty||''})));
   add('المخزن',stock.map(x=>({الصنف:x.name,الرصيد:x.qty,'الحد الأدنى':x.min,الوحدة:x.unit,'سعر الوحدة':x.cost})));
+  add('الحضور والانصراف',attendance.map(a=>({التاريخ:a.id,النوع:a.type||'work',الحضور:a.in,الانصراف:a.out,'عدد الأذونات':a.perm||0,ملاحظات:a.note})));
   add('سجل التعديلات',auditLog.map(a=>({الوقت:a.at,المستخدم:a.by,القسم:SEC[a.col]||a.col,البند:a.label,الإجراء:a.action,التغييرات:a.ch?Object.entries(a.ch).map(([k,v])=>(FL[k]||k)+': '+v[0]+' ← '+v[1]).join(' | '):''})));
   dl('نسخة_Excel_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));localStorage.setItem('lastBackup',ymd(new Date()));render();
 }
@@ -26,7 +27,7 @@ async function restoreJSON(f){
   if(d.app!=='maintenance'||!confirm('استعادة البيانات من النسخة؟ سيتم تحديث السجلات المطابقة.'))return;
   const m=document.getElementById('bkmsg');let c=0;
   const put=async(col,arr)=>{for(const x of arr){const {id,...rest}=x;await db.collection(col).doc(id).set(rest);c++;if(m&&c%20===0)m.textContent='جاري الاستعادة... '+c}};
-  await put('notices',d.notices||[]);await put('purchases',d.purchases||[]);await put('assets',d.assets||[]);await put('assetLog',d.assetLog||[]);await put('jobsheets',d.jobsheets||[]);await put('stock',d.stock||[]);
+  await put('notices',d.notices||[]);await put('purchases',d.purchases||[]);await put('assets',d.assets||[]);await put('assetLog',d.assetLog||[]);await put('jobsheets',d.jobsheets||[]);await put('stock',d.stock||[]);await put('attendance',d.attendance||[]);
   for(const [id,r] of Object.entries(d.rounds||{})){await db.collection('rounds').doc(id).set(r);c++}
   if(m)m.textContent='تمت استعادة '+c+' سجل.';toast('تمت الاستعادة ✓');
 }
