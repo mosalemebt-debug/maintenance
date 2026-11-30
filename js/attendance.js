@@ -130,14 +130,16 @@ async function attBulk(){
   }
   const exist=days.filter(d=>{const r=attRec(d);return r&&(r.in||r.out)});
   if(!confirm('هيتسجل '+days.length+' يوم عمل من '+dFmt(f)+' إلى '+dFmt(t)+' (حضور '+t12(tin)+' / انصراف '+t12(tout)+')'+(pd?'\nويوم '+dFmt(pd)+' إذن ساعتين: الانصراف '+t12n(hm(tin)+ATT.shift-ATT.permMin):'')+(exist.length?'\n\nتنبيه: '+exist.length+' يوم فيهم تسجيل قديم هيتم استبداله.':'')+'\n\nتكمل؟'))return;
-  const b=db.batch();
-  days.forEach(d=>{
-    const o={type:'work',date:d,in:tin,out:tout,perm:0};
-    if(d===pd){o.perm=1;o.out=String(Math.floor(((hm(tin)+ATT.shift-ATT.permMin)%1440)/60)).padStart(2,'0')+':'+String((hm(tin)+ATT.shift-ATT.permMin)%60).padStart(2,'0');o.note='إذن خروج مبكر ساعتين'}
-    const old=attRec(d);if(old&&old.note&&d!==pd)o.note=old.note;
-    b.set(db.collection('attendance').doc(d),o);
-  });
-  await b.commit();
+  try{
+    for(const d of days){
+      const o={type:'work',date:d,in:tin,out:tout,perm:0};
+      if(d===pd){const e=hm(tin)+ATT.shift-ATT.permMin;o.perm=1;o.out=String(Math.floor((e%1440)/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0');o.note='إذن خروج مبكر ساعتين'}
+      const old=attRec(d);if(old&&old.note&&d!==pd)o.note=old.note;
+      await db.collection('attendance').doc(d).set(o);
+      const i=attendance.findIndex(x=>x.id===d),rec={id:d,...o};if(i>=0)attendance[i]=rec;else attendance.push(rec);
+    }
+  }catch(e){alert('حصل خطأ أثناء الحفظ: '+(e&&e.message||e));return}
+  render();
   toast('تم تسجيل '+days.length+' يوم ✓');
 }
 function attBulkCard(){

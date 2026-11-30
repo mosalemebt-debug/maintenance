@@ -13,7 +13,7 @@ async function procInbox(list){
         const r0=rounds[d.date]||{marks:{},notes:{}},x0=rnd(d.date,r0),r={...r0,marks:x0.marks,notes:x0.notes,...(d.date>=RCUT?{v:2}:{})};r.marks[d.i+'_'+d.j]=d.v;if(d.note)r.notes[d.i]=d.note;rounds[d.date]=r;
         await db.collection('rounds').doc(d.date).set(r);
         const a=AL(d.date)[d.i].a,c=CATS[d.j];
-        if(d.v==='✗'&&!notices.find(n=>n.src==='مرور'&&n.dept===a&&n.cat===c&&n.status!=='تم الإصلاح'))
+        if(d.v==='✗'&&!roundDup(a,c,d.date))
           await addNotice({date:d.date,dept:a,reporter:'المرور اليومي',details:(d.note||'عطل')+' – '+c,src:'مرور',cat:c,by:o.by});
       }
       await db.collection('inbox').doc(x.id).delete();
