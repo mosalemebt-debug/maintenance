@@ -53,13 +53,15 @@ function vERound(){return roundTable(getDraft(),false)}
 function occupy(i){const d=getDraft();const all=CATS.every((c,j)=>d.marks[i+'_'+j]==='مشغولة');CATS.forEach((c,j)=>d.marks[i+'_'+j]=all?rDef(d.date,i,j):'مشغولة');d.dirty=true;render()}
 function dSet(i,j,v){const d=getDraft();d.marks[i+'_'+j]=v;d.dirty=true;render()}
 function dNote(i,v){const d=getDraft();d.notes[i]=v;d.dirty=true;render()}
+/* لو فيه إخطار مرور لنفس المكان والبند لسه مفتوح، أو اتفتح قبل تاريخ المرور واتصلّح بعده (أو في نفس اليوم) فمش بنكرره */
+const roundDup=(a,c,date)=>notices.some(n=>n.src==='مرور'&&n.dept===a&&n.cat===c&&(n.status!=='تم الإصلاح'||iso(n.date)===date||(iso(n.date)<=date&&(!n.fixdate||iso(n.fixdate)>=date))));
 async function applyRound(date,marks,notes,by,sup){
   sup=(sup||'').trim();const rv=date>=RCUT?{v:2}:{},L=AL(date);await db.collection('rounds').doc(date).set({marks,notes,sup,...rv});
   rounds[date]={marks,notes,sup,...rv};
   for(let i=0;i<L.length;i++)for(let j=0;j<CATS.length;j++){
     if(marks[i+'_'+j]!=='✗')continue;
     const a=L[i].a,c=CATS[j];
-    if(notices.find(n=>n.src==='مرور'&&n.dept===a&&n.cat===c&&(n.status!=='تم الإصلاح'||n.date===date)))continue;
+    if(roundDup(a,c,date))continue;
     await addNotice({date,dept:a,reporter:'المرور اليومي'+(sup?' – '+sup:''),details:(notes[i]||'عطل')+' – '+c,src:'مرور',cat:c,by:by||''});
   }
 }
