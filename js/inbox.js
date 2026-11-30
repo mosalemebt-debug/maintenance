@@ -8,11 +8,11 @@ async function procInbox(list){
     try{
       if(o.type==='notice')await addNotice({...d,reporter:d.reporter||'',by:o.by});
       else if(o.type==='purchase'){const k=nextK();await db.collection('purchases').doc(uid('p',k)).set({k,ref:'',rdate:d.rdate,item:d.item,qty:d.qty,status:'جاري إعداد الطلب',ddate:'',notes:d.related||''})}
-      else if(o.type==='round')await applyRound(d.date,d.marks,d.notes||{},o.by,d.sup);
+      else if(o.type==='round'){let mk=d.marks,nt=d.notes||{};if(d.date>=RCUT&&d.v!==2){const x=rnd(d.date,{marks:mk,notes:nt});mk=x.marks;nt=x.notes}await applyRound(d.date,mk,nt,o.by,d.sup)}
       else if(o.type==='mark'){
-        const r=rounds[d.date]||{marks:{},notes:{}};r.marks=r.marks||{};r.notes=r.notes||{};r.marks[d.i+'_'+d.j]=d.v;if(d.note)r.notes[d.i]=d.note;rounds[d.date]=r;
+        const r0=rounds[d.date]||{marks:{},notes:{}},x0=rnd(d.date,r0),r={...r0,marks:x0.marks,notes:x0.notes,...(d.date>=RCUT?{v:2}:{})};r.marks[d.i+'_'+d.j]=d.v;if(d.note)r.notes[d.i]=d.note;rounds[d.date]=r;
         await db.collection('rounds').doc(d.date).set(r);
-        const a=ALL[d.i].a,c=CATS[d.j];
+        const a=AL(d.date)[d.i].a,c=CATS[d.j];
         if(d.v==='✗'&&!notices.find(n=>n.src==='مرور'&&n.dept===a&&n.cat===c&&n.status!=='تم الإصلاح'))
           await addNotice({date:d.date,dept:a,reporter:'المرور اليومي',details:(d.note||'عطل')+' – '+c,src:'مرور',cat:c,by:o.by});
       }

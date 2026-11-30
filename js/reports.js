@@ -22,7 +22,7 @@ function repData(from,to){
   const avg=dd.length?dd.reduce((a,b)=>a+b,0)/dd.length:null;
   const rs=Object.entries(rounds).filter(([d])=>d>=from&&d<=to);
   const byA={},byC={},rec={};let bad=0;
-  rs.forEach(([d,r])=>Object.entries(r.marks||{}).forEach(([k,v])=>{if(v!=='✗')return;const [i,j]=k.split('_');const a=ALL[i].a,c=CATS[j];bad++;byA[a]=(byA[a]||0)+1;byC[c]=(byC[c]||0)+1;rec[a+' – '+c]=(rec[a+' – '+c]||0)+1}));
+  rs.forEach(([d,r])=>Object.entries(rnd(d,r).marks).forEach(([k,v])=>{if(v!=='✗')return;const [i,j]=k.split('_');const a=AL(d)[i].a,c=CATS[j];bad++;byA[a]=(byA[a]||0)+1;byC[c]=(byC[c]||0)+1;rec[a+' – '+c]=(rec[a+' – '+c]||0)+1}));
   const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const lastDay=to<today?to:today,span=Math.max(0,Math.round((new Date(lastDay)-new Date(from))/864e5)+1);
   const open=notices.filter(n=>n.status!=='تم الإصلاح').map(n=>({...n,age:Math.round((new Date(today)-new Date(iso(n.date)))/864e5)})).filter(n=>!isNaN(n.age)).sort((a,b)=>b.age-a.age).slice(0,5);
