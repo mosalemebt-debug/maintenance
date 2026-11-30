@@ -10,7 +10,7 @@ function vDaily(){
   const byS={};open.forEach(n=>{const k=n.status||'بدون حالة';byS[k]=(byS[k]||0)+1});
   const nNew=notices.filter(n=>iso(n.date)===today).length,nCl=notices.filter(n=>n.status==='تم الإصلاح'&&iso(n.fixdate)===today).length;
   const r=rounds[today],badList=[];
-  if(r)Object.entries(r.marks||{}).forEach(([k,v])=>{if(v==='✗'){const [i,j]=k.split('_');badList.push(ALL[i].a+' – '+CATS[j])}});
+  if(r)Object.entries(rnd(today,r).marks).forEach(([k,v])=>{if(v==='✗'){const [i,j]=k.split('_');badList.push(AL(today)[i].a+' – '+CATS[j])}});
   const PLACED=['تم الطلب','تم الشراء/التوريد','صرف من المخزن','تم التركيب'];
   const rows=[];
   notices.filter(n=>n.needbuy==='نعم'&&n.status!=='تم الإصلاح').sort((a,b)=>a.n-b.n).forEach(n=>{
