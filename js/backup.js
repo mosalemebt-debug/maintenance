@@ -2,11 +2,11 @@
 /* ---------- النسخ الاحتياطي ---------- */
 function vBackup(){
   const lb=localStorage.getItem('lastBackup');
-  return `<div class="card"><b>النسخ الاحتياطي</b><div class="msg">آخر نسخة من هذا الجهاز: ${lb?dFmt(lb):'لا يوجد'}. يُنصح بنسخة أسبوعية على الأقل.</div>
+  return `<div class="card"><b>النسخ الاحتياطي</b><div class="msg">آخر نسخة من هذا الجهاز: ${lb?dFmt(lb):'لا يوجد'}</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="backupJSON()">تحميل نسخة كاملة (JSON)</button><button class="btn alt" onclick="backupXlsx()">تحميل Excel (للقراءة والتحليل)</button>
   <label class="btn alt" style="flex-direction:row">استعادة من ملف JSON<input type="file" accept=".json" onchange="restoreJSON(this.files[0])" hidden></label></div>
   <div id="bkmsg" class="msg"></div></div>
-  <div class="card"><div class="msg hint">ملف JSON يحتوي كل البيانات (الإخطارات وطلبات الشراء والمرور اليومي والأصول والمخزن) وهو الذي تُجرى منه الاستعادة. الاستعادة تضيف وتحدّث السجلات الموجودة في الملف ولا تحذف ما غيره.</div></div>`;
+  <div class="card"></div>`;
 }
 const bkData=()=>({app:'maintenance',v:1,at:new Date().toISOString(),notices,purchases,rounds,settings,assets,stock,jobsheets,assetLog,attendance,audit:auditLog});
 function backupJSON(){const d=bkData();dl('نسخة_احتياطية_'+ymd(new Date())+'.json',new Blob([JSON.stringify(d)],{type:'application/json'}));localStorage.setItem('lastBackup',ymd(new Date()));render()}

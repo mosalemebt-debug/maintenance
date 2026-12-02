@@ -79,7 +79,7 @@ async function uiLoad(f){
 }
 function uiCancel(){xi=null;mx=null;aci=null;uiFile='';render()}
 function vUnified(){
-  let h=`<div class="card addf"><b>استيراد موحّد من Excel (حصر الغرف + أصول فردية ومجموعات + مخزن + أصول التكييف)</b><div class="msg hint">ملف واحد فيه الأوراق: «حصر الغرف» (جدول الدور/المكان × الأصناف بالأعداد)، «الأصول» (فردي ومجموعات)، «المخزن»، «أصول التكييف». أي ورقة مش موجودة بتتجاهل. هتشوف معاينة واحدة وتأكيد واحد قبل أي حفظ. إعادة رفع نفس الملف ما بتكررش الأصول.</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="uiTplDownload()">تحميل النموذج الموحّد</button><button class="btn alt" onclick="uiExport()">تصدير موحّد (بنفس الشكل)</button><label class="btn" style="flex-direction:row">اختيار الملف المملوء<input type="file" accept=".xlsx" onchange="uiLoad(this.files[0]);this.value=''" hidden></label></div>`;
+  let h=`<div class="card addf"><b>استيراد موحّد من Excel (حصر الغرف + أصول فردية ومجموعات + مخزن + أصول التكييف)</b><div class="row" style="margin-top:6px"><button class="btn alt" onclick="uiTplDownload()">تحميل النموذج الموحّد</button><button class="btn alt" onclick="uiExport()">تصدير موحّد (بنفس الشكل)</button><label class="btn" style="flex-direction:row">اختيار الملف المملوء<input type="file" accept=".xlsx" onchange="uiLoad(this.files[0]);this.value=''" hidden></label></div>`;
   if(uiHas()){
     const n=uiCount();
     h+=`<div style="margin-top:10px"><b>معاينة الملف: ${esc(uiFile)}</b> · الأوراق المقروءة: ${[mx?'حصر الغرف':'',xi&&xi.hasA?'الأصول':'',xi&&xi.hasS?'المخزن':'',aci&&aci.found?'أصول التكييف':''].filter(Boolean).join(' + ')}</div>`+vMxPreview()+vXlPreview()+vACPreview();

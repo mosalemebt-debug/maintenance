@@ -4,17 +4,9 @@ let prSel=new Set(),PRS=null;
 function togglePR(id,on){on?prSel.add(id):prSel.delete(id);const c=document.getElementById('prc');if(c)c.textContent=prSel.size}
 function prBar(){return `<div class="card"><div class="fbar qa"><b>تجميع طلبات الشراء في PR واحد: <span id="prc">${prSel.size}</span> صنف محدد</b>
   <button class="btn alt sm" onclick="selAllPR(true)">تحديد الكل (المعروض)</button><button class="btn alt sm" onclick="selPend()">تحديد غير المطلوب بعد</button><button class="btn alt sm" onclick="selAllPR(false)">إلغاء التحديد</button>
-  <button class="btn" onclick="openPR()">🖨️ طباعة / إرسال للمالية</button><button class="btn alt" onclick="markReq()">تعليم المحدد «تم الطلب»</button></div>
-  <div class="msg">علّم الأصناف من خانة الاختيار أول كل صف (أو استخدم أزرار التحديد)، ثم اضغط «طباعة / إرسال للمالية». ممكن تختار أصناف من إخطارات مختلفة وتطلع في نموذج PR واحد.</div></div>`}
+  <button class="btn" onclick="openPR()">🖨️ طباعة طلب الشراء PR</button></div></div>`}
 function selAllPR(on){purchases.filter(pfOK).forEach(p=>on?prSel.add(p.id):prSel.delete(p.id));render()}
 function selPend(){prSel.clear();purchases.filter(pfOK).filter(p=>['لم يُطلب','جاري إعداد الطلب'].includes(p.status)).forEach(p=>prSel.add(p.id));render()}
-async function markReq(){
-  const ids=[...prSel].filter(i=>{const p=purchases.find(x=>x.id===i);return p&&['لم يُطلب','جاري إعداد الطلب'].includes(p.status)});
-  if(!ids.length){alert('مفيش أصناف محددة حالتها «جاري إعداد الطلب» أو «لم يُطلب»');return}
-  if(!confirm('تغيير حالة '+ids.length+' صنف إلى «تم الطلب»؟'))return;
-  for(const i of ids)await setPurchStatus(i,'تم الطلب');
-  prSel.clear();toast('تم تحديث الحالة ✓');render();
-}
 /* ---------- ترقيم طلبات الشراء PR تلقائياً ---------- */
 const PR_PFX=()=>'PR-'+new Date().getFullYear()+'-';
 function prSeq(no){const m=String(no||'').match(/^PR-(\d{4})-(\d+)$/);return m&&m[1]===String(new Date().getFullYear())?+m[2]:0}
@@ -51,7 +43,7 @@ function prShow(){
   const f=(k,l,t)=>`<label>${l}<input value="${esc(PRS[k])}" oninput="PRS.${k}=this.value;prRender()"></label>`;
   const sel=(k,l)=>`<label>${l}<select onchange="PRS.${k}=this.value;prRender()">${['','نعم','لا'].map(v=>`<option ${v===PRS[k]?'selected':''}>${v}</option>`).join('')}</select></label>`;
   o.innerHTML=`<div class="prtools"><b>طلب شراء PR – معاينة قبل الطباعة</b><div class="row" style="margin-top:6px">${f('no','رقم طلب الشراء')}${f('by','الجهة الطالبة')}${f('head','اسم مدير الصيانة')}${sel('isNew','صنف جديد؟')}${sel('repl','يحل محل صنف مستخدم؟')}${sel('budget','ضمن الموازنة والخطط؟')}<label style="flex:2 1 300px">المواصفات / سبب الطلب<textarea rows="2" style="min-width:0" oninput="PRS.spec=this.value;prRender()">${esc(PRS.spec)}</textarea></label></div>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="prCommit().then(()=>window.print())">طباعة</button><button class="btn alt" onclick="prPdf()">تحميل PDF</button><button class="btn alt" onclick="prPdf(true)">📤 مشاركة PDF للمالية</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="prCommit().then(()=>window.print())">طباعة</button><button class="btn alt" onclick="prPdf()">تحميل PDF</button><button class="btn alt" onclick="prPdf(true)">📤 مشاركة PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
   document.body.appendChild(o);prRender();
 }
 const ck=v=>v?'☒':'☐';

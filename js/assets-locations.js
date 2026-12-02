@@ -27,7 +27,7 @@ async function addLoc(){const g=k=>$('#lc_'+k).value.trim(),o={b:g('b'),f:g('f')
 async function delLoc(i){if(!confirm('حذف الموقع من القائمة؟ الأصول المسجلة عليه مش هتتأثر.'))return;
   const r=[...locRows()];r.splice(i,1);await saveSet('locations',{rows:r});render();}
 function vLocSet(){const r=locRows();
-  return `<div class="card addf"><b>إعدادات المواقع (مبنى › دور › غرفة)</b><div class="msg hint">القائمة دي بتظهر في «موقع الأصل» عند التسجيل. إضافة أو حذف موقع مابيغيّرش الأصول المسجلة.</div><div class="row" style="margin-top:6px"><label>المبنى<input id="lc_b" data-keep="1"></label><label>الدور<input id="lc_f" data-keep="1"></label><label>الغرفة<input id="lc_r" data-keep="1"></label><button class="btn" onclick="addLoc()">إضافة موقع</button></div>${locTools()}<details style="margin-top:6px"><summary>المواقع الحالية (${r.length})</summary>${r.map((x,i)=>`<span style="display:inline-flex;gap:4px;margin:2px;border:1px solid var(--bd);border-radius:14px;padding:2px 4px 2px 10px">${esc(locLbl(x))}<button class="btn sm alt" onclick="delLoc(${i})">✕</button></span>`).join('')}</details></div>`}
+  return `<div class="card addf"><b>إعدادات المواقع (مبنى › دور › غرفة)</b><div class="row" style="margin-top:6px"><label>المبنى<input id="lc_b" data-keep="1"></label><label>الدور<input id="lc_f" data-keep="1"></label><label>الغرفة<input id="lc_r" data-keep="1"></label><button class="btn" onclick="addLoc()">إضافة موقع</button></div>${locTools()}<details style="margin-top:6px"><summary>المواقع الحالية (${r.length})</summary>${r.map((x,i)=>`<span style="display:inline-flex;gap:4px;margin:2px;border:1px solid var(--bd);border-radius:14px;padding:2px 4px 2px 10px">${esc(locLbl(x))}<button class="btn sm alt" onclick="delLoc(${i})">✕</button></span>`).join('')}</details></div>`}
 /* ===== المرحلة 2 و3: النقل والترقيم ===== */
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return ymd(x)};
 function assetMove(id){const a=assets.find(x=>x.id===id);if(!a)return;closeEdit();
@@ -74,7 +74,7 @@ async function locBulkSave(){
   if(!confirm('حفظ '+rows.length+' موقع؟ الأصول المسجلة مش هتتأثر.'))return;
   await saveSet('locations',{rows});toast('اتحفظت المواقع ✓');render();
 }
-const locTools=()=>`<div class="msg hint" style="margin-top:6px">المواقع دي هي المرجع الثابت: استيراد الحصر واستيراد التكييف بيطابقوا أسماء الأماكن عليها (مثلاً «107» = «غرفة 107») وبيسجلوا الأصل بنفس اسم القايمة، والنموذج والتصدير فيهم قايمة منسدلة منها.</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="locSeedApply()">اعتماد قايمة المبنى الفعلية (${LOC_SEED.reduce((t,[f,r])=>t+r.length,0)} موقع)</button></div><details style="margin-top:6px"><summary>تعديل كل القايمة كنص</summary><div class="msg hint">سطر لكل موقع بالشكل: <b>الدور | الغرفة</b> (أو <b>المبنى | الدور | الغرفة</b>).</div><textarea id="lc_bulk" rows="10" data-keep="1" style="width:100%;min-width:0">${esc(locRows().map(r=>(r.b&&r.b!==LOC_B?r.b+' | ':'')+r.f+' | '+r.r).join('\n'))}</textarea><div class="row" style="margin-top:6px"><button class="btn" onclick="locBulkSave()">حفظ القايمة</button></div></details>`;
+const locTools=()=>`<div class="row" style="margin-top:6px"><button class="btn alt" onclick="locSeedApply()">اعتماد قايمة المبنى الفعلية (${LOC_SEED.reduce((t,[f,r])=>t+r.length,0)} موقع)</button></div><details style="margin-top:6px"><summary>تعديل كل القايمة كنص</summary><textarea id="lc_bulk" rows="10" data-keep="1" style="width:100%;min-width:0">${esc(locRows().map(r=>(r.b&&r.b!==LOC_B?r.b+' | ':'')+r.f+' | '+r.r).join('\n'))}</textarea><div class="row" style="margin-top:6px"><button class="btn" onclick="locBulkSave()">حفظ القايمة</button></div></details>`;
 
 /* ===== مطابقة مواقع الأصول القديمة على قايمة المواقع المعتمدة (معاينة ثم تطبيق) ===== */
 let lfx=null;
@@ -98,7 +98,7 @@ function locFixScan(){
   lfx={rows,groups:[...g.values()].sort((a,b)=>(a.si<0)-(b.si<0)||b.ids.length-a.ids.length),total,ok};render();
 }
 function vLocFix(){
-  let h=`<div class="card addf"><b>مطابقة مواقع الأصول القديمة على القايمة المعتمدة</b><div class="msg hint">بيفحص كل الأصول (بما فيها التكييف) ويقترح لكل اسم مكان قديم الموقع المعتمد المناسب، وبعد ما توافق بيحدّث «الموقع» والدور والغرفة والمبنى. تفصيل الموقع (لو مكتوب بعد الغرفة) بيفضل زي ما هو. مفيش حاجة بتتغيّر قبل ما تضغط «تطبيق».</div><div class="row" style="margin-top:6px"><button class="btn alt" onclick="locFixScan()">فحص الأصول</button></div>`;
+  let h=`<div class="card addf"><b>مطابقة مواقع الأصول القديمة على القايمة المعتمدة</b><div class="row" style="margin-top:6px"><button class="btn alt" onclick="locFixScan()">فحص الأصول</button></div>`;
   if(lfx){
     const need=lfx.groups.reduce((t,g)=>t+g.ids.length,0),unr=lfx.groups.filter(g=>g.si<0);
     h+=`<div class="msg" style="margin-top:8px">فُحص ${lfx.total} أصل: ${lfx.ok} مطابق بالفعل · ${need} محتاج توحيد${unr.length?' · '+unr.reduce((t,g)=>t+g.ids.length,0)+' أصل في '+unr.length+' اسم مكان مش لاقيله مقابل (اختار له الموقع بنفسك أو سيبه)':''}.</div>`;
