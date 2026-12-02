@@ -57,7 +57,7 @@ function pFilterBar(){return `<div class="card"><div class="fbar"><label style="
 const pfOK=p=>{if(pf2.st&&p.status!==pf2.st)return false;return !pf2.q||norm([p.item,p.ref,p.notes,p.code].join(' ')).includes(norm(pf2.q))};
 function dupBanner(){
   const d=[...new Set(notices.map(n=>n.ref).filter((r,i,a)=>r&&a.indexOf(r)!==i))];
-  return d.length?`<div class="card s-bad"><b>⚠ أرقام إخطارات مكررة: ${d.slice(0,6).join('، ')}</b> <span class="msg" style="color:inherit">ده بيحصل لو اتسجلت إخطارات على جهازين بدون إنترنت. راجعهم وعدّل أو احذف المكرر.</span> <button class="btn sm" onclick="nf.q='${d[0]}';go('notices')">عرض</button></div>`:'';
+  return d.length?`<div class="card s-bad"><b>⚠ أرقام إخطارات مكررة: ${d.slice(0,6).join('، ')}</b> <button class="btn sm" onclick="nf.q='${d[0]}';go('notices')">عرض</button></div>`:'';
 }
 function qa(){return `<div class="card"><div class="fbar qa"><button class="btn" onclick="go('round')">ادخل مرور اليوم</button><button class="btn alt" onclick="goForm('notices')">إخطار جديد</button><button class="btn alt" onclick="goForm('purch')">طلب شراء</button><button class="btn alt" onclick="go('assets')">سجل الأصول</button></div></div>`}
 function render(){

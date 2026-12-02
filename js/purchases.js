@@ -4,7 +4,7 @@ function vPurch(){
   const need=notices.filter(n=>n.needbuy==='نعم'&&n.status!=='تم الإصلاح').sort((a,b)=>a.n-b.n);
   const undef=need.filter(n=>!purchases.some(p=>p.ref===n.ref)).length;
   const needCard=`<div class="card"><b>إخطارات الصيانة العلاجية التي تحتاج شراء (${need.length}) – غير محدد لها صنف: ${undef}</b>
-  <div class="msg hint">مرتبة بترتيب الإخطارات. اكتب الصنف والكمية واضغط إضافة، ويمكن إضافة أكثر من صنف لنفس الإخطار. (تظهر هنا الإخطارات المفتوحة فقط التي اخترت لها «يحتاج شراء = نعم»؛ بعد «تم الإصلاح» بتختفي من هنا.)</div>
+  
   <div class="wrap"><table><tr>${['الإخطار','القسم','وصف العطل','حالة الإخطار','الأصناف المسجلة','صنف جديد','الكمية',''].map(x=>`<th>${x}</th>`).join('')}</tr>
   ${need.map(n=>{const its=purchases.filter(p=>p.ref===n.ref);return `<tr><td>${n.ref}</td><td class="l">${esc(n.dept)}</td><td class="l">${esc(n.details)}</td><td class="${stCls(n.status)}">${esc(n.status)}</td>
   <td class="l ${its.length?'':'s-warn'}">${its.length?its.map(p=>esc(p.item)+' × '+(p.qty??'')+' ('+esc(p.status)+') <button class="btn sm alt" style="padding:2px 8px;min-height:26px" onclick="openEdit(\'purchases\',\''+p.id+'\')">تعديل</button> <button class="btn sm" style="padding:2px 8px;min-height:26px;background:#b42318" onclick="delItem(\'purchases\',\''+p.id+'\')">حذف</button>').join('<br>'):'لم يُحدد صنف'}</td>

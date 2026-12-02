@@ -99,7 +99,7 @@ function attTodayCard(){
   const left=ATT.permMax-mo.permUsed;
   const tm='<label>الوقت (سيبه فاضي = الوقت الحالي)<input type="time" id="ni_atime"></label>';
   let body;
-  if(c.type!=='work')body=`<div class="msg">النهاردة مسجّل «${c.st}». لو جيت الشغل اضغط تسجيل حضور وهيتحول لدوام.</div><div class="row" style="margin-top:8px">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
+  if(c.type!=='work')body=`<div class="msg">النهاردة مسجّل «${c.st}».</div><div class="row" style="margin-top:8px">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
   else if(c.a===null)body=`<div class="row">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
   else if(c.b===null)body=`<div class="grid"><div class="k">حضرت الساعة<b>${t12(r.in)}</b></div><div class="k s-warn">الانصراف المتوقع<b>${c.exp!==null?t12n(c.exp):'—'}</b></div></div>
     ${c.exp!==null?`<div class="msg" style="margin:8px 0"><b id="att_left">${attLeftTxt(c)}</b></div>`:''}
@@ -108,10 +108,9 @@ function attTodayCard(){
     <div class="row" style="margin-top:8px">${tm}<button class="btn alt" onclick="attNow('out')">تعديل الانصراف</button></div>`;
   const pe=c.type==='work'?`<div class="row" style="margin-top:8px"><label>أذونات النهاردة<select onchange="attSet('${d}','perm',this.value)">${[0,1,2].map(i=>`<option value="${i}" ${c.perm===i?'selected':''}>${i===0?'بدون إذن':i===1?'إذن واحد (ساعتين)':'إذنين (4 ساعات)'}</option>`).join('')}</select></label></div>`:'';
   return `<div class="card"><b>النهاردة: ${DAYS[new Date().getDay()]} ${dFmt(d)}</b>
-    ${!c.wd?'<div class="msg">النهاردة إجازة أسبوعية (الجمعة والسبت). أي حضور بيتحسب وقت إضافي.</div>':''}
     <div style="margin-top:8px">${body}</div>${pe}
     <div class="msg" style="margin-top:6px">الأذونات المتبقية هذا الشهر (من 21 لـ 20): ${left} من ${ATT.permMax}</div>
-    <div class="msg hint">الدوام ${ATT.shift/60} ساعات من أول حضور (ويتقلل ساعتين مع كل إذن). لو سبت خانة الوقت فاضية بيتسجل وقت الجهاز الحالي، ولو كتبت وقت بيتسجل هو.</div></div>`;
+    </div>`;
 }
 
 /* تعبئة أيام سابقة دفعة واحدة (أيام العمل فقط: الأحد→الخميس) */
@@ -146,7 +145,7 @@ function attBulkCard(){
   const [rs,re]=attRange(attM),y=new Date();y.setDate(y.getDate()-1);
   const to=ymd(y)<re?ymd(y):re;
   return `<div class="card"><b>تسجيل أيام سابقة دفعة واحدة</b>
-  <div class="msg hint">بيسجّل حضور وانصراف لكل أيام العمل (الأحد→الخميس) في الفترة، ويتخطى الجمعة والسبت. ممكن تحدد يوم فيه إذن ساعتين وبيتحسب انصرافه تلقائي.</div>
+  
   <div class="row" style="margin-top:8px">
     <label>من<input type="date" id="ab_from" value="${rs}"></label>
     <label>إلى<input type="date" id="ab_to" value="${to>=rs?to:rs}"></label>
@@ -174,7 +173,7 @@ function vAtt(){
   const heads=['التاريخ','اليوم','النوع','الحضور','الانصراف','عدد الأذونات','الانصراف المتوقع','المدة الفعلية','الفرق','الحالة','ملاحظات','مسح'];
   return attTodayCard()+attBulkCard()+`<div class="card"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
   <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+ATT.permMax,mo.permUsed>=ATT.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
-  <div class="msg hint">الرصيد بيتحسب من الأيام المكتملة بس (حضور وانصراف). اليوم الناقص أو غير المسجّل ما بيدخلش في الحساب لحد ما تكمله.</div></div>
+  </div>
   <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="12">لا توجد أيام في هذه الفترة لحد دلوقتي</td></tr>'}</table></div>`;
 }
 function attExport(){

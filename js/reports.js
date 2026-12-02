@@ -67,8 +67,8 @@ function repStory(from,to,type,d){
     +sec.map((x,i)=>'<h4>'+OR[i]+': '+x[0]+'</h4>'+x[1]).join('')
     +'<p style="margin-top:12px">وتفضلوا بقبول فائق الاحترام والتقدير،</p><p><b>م/ محمد خالد المحمدي</b><br>مدير الصيانة<br>مستشفى الابتسامة – مصر الجديدة</p>';
   const key='repdoc_'+type+'_'+from+'_'+to;let saved=null;try{saved=localStorage.getItem(key)}catch(e){}
-  return '<div class="msg noprint">'+(saved?'هذه نسخة معدّلة بخط يدك ومحفوظة على هذا الجهاز.':'التقرير قابل للتعديل: اضغط على أي نص وعدّله أو أضف توصياتك، ويُحفظ تلقائياً ويظهر في ملف PDF.')
-    +' <button class="btn sm alt" onclick="repReset(\''+key+'\')">إعادة كتابته من بيانات البرنامج</button></div>'
+  return '<div class="msg noprint">'
+    +'<button class="btn sm alt" onclick="repReset(\''+key+'\')">إعادة كتابته من بيانات البرنامج</button></div>'
     +'<div class="nar" id="narx" contenteditable="true" oninput="repSave(\''+key+'\')">'+(saved||gen)+'</div>';
 }
 function vReports(){

@@ -61,7 +61,7 @@ async function stImportLoad(f){
 function stImportCancel(){si=null;render()}
 function stSetMode(v){siMode=v;render()}
 function vStIO(){
-  let h=`<div class="card addf"><b>استيراد / تصدير المخزن (Excel)</b><div class="msg hint">«تصدير» بينزل كل أصناف المخزن في ملف Excel. «استيراد» بيقرا ملف بنفس العناوين (الصنف، الرصيد، الحد الأدنى، الوحدة، سعر الوحدة، مكان التخزين) وبيعرض معاينة قبل أي حفظ.</div>
+  let h=`<div class="card addf"><b>استيراد / تصدير المخزن (Excel)</b>
   <div class="row" style="margin-top:6px"><button class="btn" onclick="stockExport()">تصدير المخزن Excel</button><button class="btn alt" onclick="stockTemplate()">تحميل نموذج فاضي</button><label class="btn" style="flex-direction:row">استيراد من Excel<input type="file" accept=".xlsx,.xls" onchange="stImportLoad(this.files[0]);this.value=''" hidden></label></div>`;
   if(si){
     const cr=si.rows.filter(r=>r.action==='create').length,up=si.rows.filter(r=>r.action==='update').length;
@@ -70,7 +70,7 @@ function vStIO(){
     <div class="grid" style="margin:8px 0"><div class="k s-ok"><b>${cr}</b>صنف جديد</div><div class="k"><b>${up}</b>تحديث صنف موجود</div><div class="k ${si.err.length?'s-bad':''}"><b>${si.err.length}</b>سطر فيه خطأ</div></div>`;
     if(si.err.length)h+=`<div class="card s-bad" style="margin-bottom:8px"><b>أخطاء (الأسطر دي مش هتتستورد):</b><br>${si.err.slice(0,30).map(e=>'سطر '+e.row+': '+esc(e.msg)).join('<br>')}${si.err.length>30?'<br>… وأخطاء أخرى':''}</div>`;
     h+=`<div class="wrap"><table><tr><th>سطر</th><th>الصنف</th><th>الإجراء</th><th>الرصيد الحالي</th><th>الرصيد بعد الاستيراد</th></tr>${si.rows.slice(0,200).map(r=>`<tr><td>${r.row}</td><td class="l">${esc(r.name)}</td><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث'}</td><td>${r.action==='create'?'—':r.old}</td><td>${stNewQty(r)}</td></tr>`).join('')}</table></div>${si.rows.length>200?`<div class="msg">… و${si.rows.length-200} سطر آخر (هيتم استيرادهم)</div>`:''}
-    <div class="msg hint" style="margin-top:6px">الخانات الفاضية (الحد الأدنى، الوحدة، السعر، المكان) مش بتمسح القيمة الموجودة. الصنف بيتطابق بالاسم بالظبط.</div>
+    
     <div class="row" style="margin-top:8px"><button class="btn" ${si.rows.length?'':'disabled'} onclick="stImportApply()">تأكيد الاستيراد</button><button class="btn alt" onclick="stImportCancel()">إلغاء</button></div>`;
   }
   return h+`<div id="stmsg" class="msg"></div></div>`;
@@ -97,7 +97,7 @@ async function stImportApply(){
 stImportApply=noLog(stImportApply);
 function vStock(){
   const low=stock.filter(x=>+x.qty<=+x.min);
-  let h=`<div class="card"><div class="grid"><div class="k"><b>${stock.length}</b>صنف في المخزن</div><div class="k ${low.length?'s-bad':''}"><b>${low.length}</b>عند أو تحت الحد الأدنى</div></div><div class="msg hint">عند إضافة صنف لطلب شراء بنفس اسم صنف موجود هنا، يسألك البرنامج هل تصرفه من المخزن بدلاً من الشراء، ويخصم الرصيد تلقائياً.</div></div>
+  let h=`<div class="card"><div class="grid"><div class="k"><b>${stock.length}</b>صنف في المخزن</div><div class="k ${low.length?'s-bad':''}"><b>${low.length}</b>عند أو تحت الحد الأدنى</div></div></div>
 ${vStIO()}
   <div class="card addf"><div class="row"><label>الصنف<input id="st_n" data-keep="1"></label><label>الرصيد<input id="st_q" type="number" value="0" data-keep="1" style="width:90px"></label><label>الحد الأدنى<input id="st_m" type="number" value="1" data-keep="1" style="width:90px"></label><label>الوحدة<input id="st_u" data-keep="1" value="قطعة"></label><label>سعر الوحدة<input id="st_c" type="number" data-keep="1"></label><button class="btn" onclick="stockAdd()">إضافة</button></div></div>
   <div class="card wrap"><table><tr>${['الصنف','الرصيد','الحد الأدنى','الوحدة','سعر الوحدة','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>`;

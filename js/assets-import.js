@@ -80,7 +80,7 @@ function vXlPreview(){
   if(xi.err.length||xi.stErr.length)h+=`<div class="card s-bad" style="margin-bottom:8px"><b>أخطاء (الأسطر دي مش هتتستورد):</b><br>${xi.err.slice(0,30).map(e=>'الأصول – سطر '+e.row+': '+esc(e.msg)).concat(xi.stErr.slice(0,20).map(e=>'المخزن – سطر '+e.row+': '+esc(e.msg))).join('<br>')}${xi.err.length>30?'<br>… وأخطاء أخرى':''}</div>`;
   const show=xi.rows.filter(r=>r.action!=='skip');
   if(show.length)h+=`<div class="wrap" style="max-height:260px"><table><tr>${['سطر','الإجراء','الكود','النوع','الاسم','الطريقة','العدد','الموقع'].map(x=>`<th>${x}</th>`).join('')}</tr>${show.slice(0,40).map(r=>`<tr><td>${r.row}</td><td class="${r.action==='create'?'s-ok':''}">${r.action==='create'?'جديد':'تحديث'}</td><td>${esc(r.code||'تلقائي')}</td><td>${esc(r.type)}</td><td class="l">${esc(r.name)}</td><td>${r.mode}</td><td>${r.mode==='مجموعة'?r.qty:r.n||1}</td><td class="l">${esc(r.loc)}</td></tr>`).join('')}</table></div>${show.length>40?'<div class="msg">معروض أول 40 سطر فقط.</div>':''}`;
-  return h+`<div class="msg hint" style="margin-top:6px">التحديث بيغيّر الخانات المكتوبة فقط ولا يمسح الفاضي. رصيد المخزن الموجود بيتحدّث بالقيمة اللي في الملف.</div></div>`;
+  return h+`</div>`;
 }
 const xlCount=()=>xi?xi.rows.filter(r=>r.action==='create'||r.action==='update').length+xi.stock.length:0;
 /* تجهيز عمليات الحفظ (من غير تنفيذها) – بتتنفذ مرة واحدة من الاستيراد الموحّد */

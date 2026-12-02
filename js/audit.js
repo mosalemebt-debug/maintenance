@@ -23,7 +23,7 @@ function wrapDb(raw){
 function vAudit(){
   const f=auditF,rows=auditLog.filter(a=>(!f.sec||a.col===f.sec)&&(!f.q||(a.label+' '+a.by+' '+JSON.stringify(a.ch||'')).includes(f.q))).slice(0,300);
   const tm=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleString('en-GB',{hour12:false}).replace(',','')};
-  return `<div class="card"><div class="row"><label>القسم<select onchange="auditF.sec=this.value;render()"><option value="">الكل</option>${Object.entries(SEC).map(([k,v])=>`<option value="${k}" ${f.sec===k?'selected':''}>${v}</option>`).join('')}</select></label><label>بحث (اضغط Enter)<input data-keep="1" value="${esc(f.q)}" onchange="auditF.q=this.value;render()"></label></div><div class="msg hint">يُسجَّل تلقائياً كل إضافة وتعديل وحذف في الإخطارات وطلبات الشراء وحفظ المرور. أحدث 300 عملية.</div></div>
+  return `<div class="card"><div class="row"><label>القسم<select onchange="auditF.sec=this.value;render()"><option value="">الكل</option>${Object.entries(SEC).map(([k,v])=>`<option value="${k}" ${f.sec===k?'selected':''}>${v}</option>`).join('')}</select></label><label>بحث (اضغط Enter)<input data-keep="1" value="${esc(f.q)}" onchange="auditF.q=this.value;render()"></label></div></div>
   <div class="card wrap"><table><tr>${['الوقت','المستخدم','القسم','البند','الإجراء','التغييرات'].map(x=>`<th>${x}</th>`).join('')}</tr>
   ${rows.map(a=>`<tr><td>${tm(a.at)}</td><td>${esc(a.by)}</td><td>${SEC[a.col]||a.col}</td><td class="l">${esc(a.label)}</td><td class="${a.action==='حذف'?'s-bad':a.action==='إضافة'?'s-ok':''}">${a.action}</td><td class="l">${a.ch?Object.entries(a.ch).map(([k,v])=>`${FL[k]||k}: ${esc(v[0])||'—'} ← ${esc(v[1])||'—'}`).join('<br>'):''}</td></tr>`).join('')||'<tr><td colspan="6">لا توجد عمليات مسجلة بعد</td></tr>'}</table></div>`;
 }
