@@ -11,7 +11,7 @@ js/ (بترتيب التحميل — الترتيب مهم)
   app.js             init / nav / render
   round.js           المرور اليومي
   notices.js         الصيانة العلاجية
-  purchases.js       طلبات الشراء + اعتماد المالية
+  purchases.js       طلبات الشراء
   reports.js         التقارير
   edit.js            تعديل / حذف
   daily-report.js    تقرير متابعة الأعمال اليومي
