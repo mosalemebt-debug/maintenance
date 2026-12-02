@@ -32,7 +32,6 @@ function rnd(date,r){r=r||{};if(date<RCUT||r.v===2)return{marks:r.marks||{},note
 /* نقل مرور من تاريخ لتاريخ تاني (ممكن القائمة تختلف) */
 function carry(marks,notes,from,to){if(AL(from)===AL(to))return{marks:{...marks},notes:{...notes}};return noneFix(mapRound(marks,notes,AL(from),AL(to)),to)}
 const ST=['تم الإصلاح','غير قابل للإصلاح'];const LEGST=['تم جزئياً','إصلاح مؤقت','جاري التنفيذ','لم يتم الإصلاح'];const normN=o=>(LEGST.includes(o.status)?{...o,status:''}:o);
-const FST=['تم الطلب','تم اكتمال الاعتمادات','تمت الموافقة والتوريد','لم يتم الموافقة'];const FLATE=3;
 const PST=['لم يُطلب','جاري إعداد الطلب','تم الطلب','تم الشراء/التوريد','صرف من المخزن','تم التركيب'];
 const stCls=s=>s==='تم الإصلاح'?'s-ok':s==='غير قابل للإصلاح'?'s-bad':'s-warn';
 let db=null,notices=[],purchases=[],rounds={},tab='daily',assetLog=[],jobsheets=[],assets=[],stock=[],settings={},auditLog=[],rdate=ymd(new Date());

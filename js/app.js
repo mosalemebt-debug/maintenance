@@ -39,7 +39,7 @@ function goGroup(i){tab=lastTab[i]||NAVG[i][1][0][0];nav();render();window.scrol
 function go(t){tab=t;nav();render();window.scrollTo(0,0)}
 function toggleForm(){const on=document.body.classList.toggle('showf');if(on){const f=document.querySelector('.addf');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})}}
 function goForm(t){go(t);document.body.classList.add('showf');const f=document.querySelector('.addf');if(f)f.scrollIntoView()}
-let nAll=false,nf={q:'',fl:'',lc:'',st:'',pr:'',late:false},af={q:'',t:'',st:'',lv:'',dc:''},pf2={q:'',st:'',fin:''};
+let nAll=false,nf={q:'',fl:'',lc:'',st:'',pr:'',late:false},af={q:'',t:'',st:'',lv:'',dc:''},pf2={q:'',st:''};
 function liveFilter(el,obj,key){obj[key]=el.type==='checkbox'?el.checked:el.value;const id=el.id,pos=el.selectionStart;window.forceR=true;render();window.forceR=false;const e=document.getElementById(id);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(_){}}}
 const norm=v=>String(v??'').toLowerCase();
 function nFilterBar(){
@@ -53,8 +53,8 @@ function nfOK(n){
   if(nf.lc){const a=n.asset?assetByCode(n.asset):null;if(!norm([n.loc,a&&a.loc].join(' ')).includes(norm(nf.lc.trim())))return false}
   if(nf.q){const t=norm([n.ref,n.dept,n.loc,n.details,n.action,n.rep,n.reporter,n.asset,n.notes].join(' '));if(!t.includes(norm(nf.q)))return false}return true;
 }
-function pFilterBar(){return `<div class="card"><div class="fbar"><label style="flex:2 1 200px">بحث (صنف، إخطار...)<input id="q_p" data-keep="1" value="${esc(pf2.q)}" oninput="liveFilter(this,pf2,'q')"></label><label>الحالة<select id="s_p" onchange="liveFilter(this,pf2,'st')"><option value="">الكل</option>${PST.map(x=>`<option ${pf2.st===x?'selected':''}>${x}</option>`).join('')}</select></label><label>اعتماد المالية<select id="f_p" onchange="liveFilter(this,pf2,'fin')"><option value="">الكل</option><option value="__none" ${pf2.fin==='__none'?'selected':''}>لم يُرسل للمالية</option>${FST.map(x=>`<option ${pf2.fin===x?'selected':''}>${x}</option>`).join('')}</select></label></div></div>`}
-const pfOK=p=>{if(pf2.st&&p.status!==pf2.st)return false;if(pf2.fin&&(pf2.fin==='__none'?p.fin:p.fin!==pf2.fin))return false;return !pf2.q||norm([p.item,p.ref,p.notes,p.code].join(' ')).includes(norm(pf2.q))};
+function pFilterBar(){return `<div class="card"><div class="fbar"><label style="flex:2 1 200px">بحث (صنف، إخطار...)<input id="q_p" data-keep="1" value="${esc(pf2.q)}" oninput="liveFilter(this,pf2,'q')"></label><label>الحالة<select id="s_p" onchange="liveFilter(this,pf2,'st')"><option value="">الكل</option>${PST.map(x=>`<option ${pf2.st===x?'selected':''}>${x}</option>`).join('')}</select></label></div></div>`}
+const pfOK=p=>{if(pf2.st&&p.status!==pf2.st)return false;return !pf2.q||norm([p.item,p.ref,p.notes,p.code].join(' ')).includes(norm(pf2.q))};
 function dupBanner(){
   const d=[...new Set(notices.map(n=>n.ref).filter((r,i,a)=>r&&a.indexOf(r)!==i))];
   return d.length?`<div class="card s-bad"><b>⚠ أرقام إخطارات مكررة: ${d.slice(0,6).join('، ')}</b> <span class="msg" style="color:inherit">ده بيحصل لو اتسجلت إخطارات على جهازين بدون إنترنت. راجعهم وعدّل أو احذف المكرر.</span> <button class="btn sm" onclick="nf.q='${d[0]}';go('notices')">عرض</button></div>`:'';
