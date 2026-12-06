@@ -1,5 +1,7 @@
 /* محلل ورقتي «الأصول» و«المخزن» (الواجهة والحفظ في الاستيراد الموحّد: assets-unified.js) */
 /* ---------- قراءة الأصول والمخزن من ملف Excel ---------- */
+/* أوراق التقارير في الملف الموحّد (للعرض فقط) – كل المحللات بتتجاهلها */
+const REPORT_SHEETS=/^(سجل الأصول|أعطال الأصول|سجل القرارات|الحصر الموسّع)$/;
 function tplDownload(){uiTplDownload()}
 let xi=null;
 const XS=v=>String(v==null?'':v).trim();
@@ -14,7 +16,7 @@ function xlParse(wb){
   const out={rows:[],err:[],stock:[],stErr:[],hasA:false,hasS:false};
   const codesSeen=new Set(),keysSeen=new Set(assets.map(a=>a.impKey).filter(Boolean));
   for(const name of wb.SheetNames){
-    const ws=wb.Sheets[name];if(!ws)continue;
+    const ws=wb.Sheets[name];if(!ws||REPORT_SHEETS.test(String(name).trim()))continue;
     const A=!out.hasA&&xlSheet(ws,['النوع','الاسم']);
     if(A){out.hasA=true;const{raw,hi,h}=A,C={};
       [['code','الكود'],['mode','طريقة'],['type','النوع'],['name','الاسم'],['qty','العدد'],['fl','الدور'],['pl','المكان'],['brand','الماركة'],['model','الموديل'],['cap','القدرة'],['capu','وحدة'],['inst','سنة'],['life','العمر'],['value','قيمة'],['qf','منها يحتاج'],['qd','منها تالف'],['notes','ملاحظات']].forEach(([k,t])=>C[k]=xcol(h,t));

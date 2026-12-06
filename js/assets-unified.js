@@ -10,6 +10,7 @@ const UX_NOTES=[
   '— ورقة «الأصول»: فردي = كود لكل قطعة، مجموعة = كود واحد لعدد من القطع المتشابهة في مكان واحد. «منها يحتاج إصلاح» و«منها تالف» للمجموعات فقط. التكييف مكانه ورقته مش هنا.',
   '— ورقة «المخزن»: اللمبات والمستهلكات وقطع الغيار. لو الصنف موجود بنفس الاسم يتحدّث رصيده بالقيمة اللي في الملف.',
   '— ورقتا «القوائم» و«المواقع» للقوائم المنسدلة فقط، ما تعدّلهاش.',
+  '— أوراق «سجل الأصول» (فيه الحصر الموسّع) و«أعطال الأصول» و«سجل القرارات» تقارير للعرض فقط (حالة وأعطال وقرارات كل أصل) وبتظهر في ملف التصدير الموحّد بس. البرنامج بيتجاهلها عند الاستيراد، فأي تعديل فيها مش هيتحفظ.',
   ...MX_NOTES.map(t=>'— حصر الغرف: '+t)
 ];
 /* ---------- كتابة أوراق جدولية (نفس تنسيق الحصر: هيدر أزرق + RTL + تجميد الصف الأول) ---------- */
@@ -62,7 +63,7 @@ function uiExport(){
   const stockR=stock.map(x=>[x.name||'',+x.qty||0,+x.min||0,x.unit||'',+x.cost||0,x.loc||'']);
   const acR=ac.rows.map(r=>[...r.slice(0,13),r[18],r[19]]);
   if(!m.rows.length&&!assetsR.length&&!stockR.length&&!acR.length){alert('مفيش بيانات تتصدّر');return}
-  mxSave('أصول_موحّد_'+ymd(new Date())+'.xlsx',mxXlsx(m.cols,m.rows,UX_NOTES,locRows(),uxExtraSheets({assets:assetsR,stock:stockR,ac:acR})));
+  mxSave('سجل_الأصول_الموحّد_'+ymd(new Date())+'.xlsx',mxXlsx(m.cols,m.rows,UX_NOTES,locRows(),[...uxExtraSheets({assets:assetsR,stock:stockR,ac:acR}),...regReportSheets()]));
   toast('تم تجهيز الملف الموحّد: '+m.rows.length+' مكان · '+assetsR.length+' أصل · '+acR.length+' تكييف · '+stockR.length+' صنف مخزن');
 }
 /* ---------- القراءة ---------- */
@@ -79,7 +80,7 @@ async function uiLoad(f){
 }
 function uiCancel(){xi=null;mx=null;aci=null;uiFile='';render()}
 function vUnified(){
-  let h=`<div class="card addf"><b>استيراد موحّد من Excel (حصر الغرف + أصول فردية ومجموعات + مخزن + أصول التكييف)</b><div class="row" style="margin-top:6px"><button class="btn alt" onclick="uiTplDownload()">تحميل النموذج الموحّد</button><button class="btn alt" onclick="uiExport()">تصدير موحّد (بنفس الشكل)</button><label class="btn" style="flex-direction:row">اختيار الملف المملوء<input type="file" accept=".xlsx" onchange="uiLoad(this.files[0]);this.value=''" hidden></label></div>`;
+  let h=`<div class="card addf"><b>استيراد موحّد من Excel (حصر الغرف + أصول فردية ومجموعات + مخزن + أصول التكييف)</b><div class="row" style="margin-top:6px"><button class="btn alt" onclick="uiTplDownload()">تحميل النموذج الموحّد</button><button class="btn alt" onclick="uiExport()">تصدير موحّد (حصر + سجل + مخزن + تكييف)</button><label class="btn" style="flex-direction:row">اختيار الملف المملوء<input type="file" accept=".xlsx" onchange="uiLoad(this.files[0]);this.value=''" hidden></label></div>`;
   if(uiHas()){
     const n=uiCount();
     h+=`<div style="margin-top:10px"><b>معاينة الملف: ${esc(uiFile)}</b> · الأوراق المقروءة: ${[mx?'حصر الغرف':'',xi&&xi.hasA?'الأصول':'',xi&&xi.hasS?'المخزن':'',aci&&aci.found?'أصول التكييف':''].filter(Boolean).join(' + ')}</div>`+vMxPreview()+vXlPreview()+vACPreview();
