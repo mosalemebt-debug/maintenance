@@ -64,7 +64,7 @@ function exportAC(){
 function acParse(wb){
   const out={rows:[],err:[],found:false},codesSeen=new Set(),keysSeen=new Set(assets.map(a=>a.impKey).filter(Boolean)),cnt={};
   for(const name of wb.SheetNames){
-    const ws=wb.Sheets[name];if(!ws)continue;if(xlSheet(ws,['النوع','الاسم']))continue;const S=xlSheet(ws,['الاسم','القدرة']);if(!S)continue;
+    const ws=wb.Sheets[name];if(!ws||REPORT_SHEETS.test(String(name).trim()))continue;if(xlSheet(ws,['النوع','الاسم']))continue;const S=xlSheet(ws,['الاسم','القدرة']);if(!S)continue;
     out.found=true;const{raw,hi,h}=S,C={};
     [['code','الكود'],['name','الاسم'],['cap','القدرة'],['capu','وحدة'],['brand','الماركة'],['model','الموديل'],['inst','سنة التركيب'],['life','العمر'],['fl','الدور'],['pl','المكان'],['value','قيمة'],['specs','المواصفات'],['notes','ملاحظات'],['dec','القرار'],['decYear','سنة التنفيذ']].forEach(([k,t])=>C[k]=xcol(h,t));
     const g=(r,k)=>C[k]>=0?r[C[k]]:'';

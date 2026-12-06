@@ -23,7 +23,7 @@ function mxFindMatrix(ws){
   for(let i=0;i<Math.min(raw.length,15);i++){const h=raw[i].map(XS),fi=h.findIndex(c=>c.startsWith('الدور')),pi=h.findIndex(c=>c.startsWith('المكان'));if(fi>=0&&pi>=0){if(h.some(c=>/^(الكود|طريقة|النوع|الاسم|وحدة)/.test(c)))return null;return{raw,hi:i,fi,pi,h}}}
   return null;
 }
-const MX_SKIP=/^(ملاحظات|تعليمات|المواقع|القوائم|الأصول|المخزن|أصول التكييف|أعطال التكييف)$/;
+const MX_SKIP=/^(ملاحظات|تعليمات|المواقع|القوائم|الأصول|المخزن|أصول التكييف|أعطال التكييف|سجل الأصول|أعطال الأصول|سجل القرارات|الحصر الموسّع)$/;
 function mxParse(wb){
   const m={cols:[],data:[],details:[],note:[]};let mName=null;
   for(const name of wb.SheetNames){const ws=wb.Sheets[name];if(!ws||MX_SKIP.test(String(name).trim()))continue;const M=mxFindMatrix(ws);if(!M)continue;mName=name;

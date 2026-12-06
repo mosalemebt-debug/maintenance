@@ -29,7 +29,7 @@ function vAssets(){
   const tk=(key,cls,val,label)=>`<div class="k tabk ${cls||''} ${aTab===key?'on':''}" role="button" tabindex="0" onclick="aTab=aTab==='${key}'?'':'${key}';render()" title="اضغط لعرض بيانات هذه الحالة">${'<b>'+val+'</b>'}${label}</div>`;
   let h=`<div class="card"><div class="grid">${tk('act','',act.length,'أصل في الخدمة')}${tk('units','',units,'إجمالي القطع ('+nGrp+' مجموعة)')}${tk('broken',broken?'s-warn':'',broken,'معطل الآن')}${tk('dead','',list.length-act.length,'مُكهّن / مستبدل')}<div class="k tabk" role="button" tabindex="0" onclick="go('acassets')" title="أصول التكييف ليها صفحة مستقلة"><b>${acHP} حصان</b>أصول التكييف (${acs.length} وحدة) ← صفحة مستقلة</div></div>
   
-  <div class="row" style="margin-top:8px"><button class="btn alt" onclick="exportAssets()">تصدير سجل الأصول Excel</button> <button class="btn alt" onclick="mxExport()">تصدير حصر الغرف (نفس شكل الاستيراد)</button></div></div>`;
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="uiExport()">تصدير ملف الأصول الموحّد (سجل الأصول + حصر الغرف + المخزن + التكييف)</button></div></div>`;
   h+=`<div class="card"><div class="row">${[['','كل الأصول'],['هندسي','الحصر الهندسي والمعدات'],['تجهيزات','التجهيزات والأثاث']].map(([k,l])=>`<button class="btn sm ${aSec===k?'':'alt'}" onclick="aSec='${k}';render()">${l} (${list.filter(x=>!k||secA(x.a)===k).length})</button>`).join('')}</div></div>`;
   h+=aFilterBar();
   const rows=list.filter(x=>!aSec||secA(x.a)===aSec).filter(afOK).filter(x=>!aTab||ATABS[aTab].f(x)).sort((x,y)=>(y.r12-x.r12)||String(x.a.code).localeCompare(String(y.a.code),'en',{numeric:true}));
@@ -150,4 +150,19 @@ async function assetBulkCap(){
   if(!confirm('تعيين القدرة '+c+' '+$('#bk_u').value+' لعدد '+list.length+' أصل؟'))return;
   for(const a of list)await db.collection('assets').doc(a.id).update({cap:c,capu:$('#bk_u').value});
   toast('تم تحديث '+list.length+' أصل');
+}
+
+/* أوراق التقارير (للعرض فقط) اللي بتتضاف في الملف الموحّد: سجل الأصول (مدمج فيه الحصر الموسّع في ورقة واحدة) + أعطال الأصول + سجل القرارات.
+   البرنامج بيتجاهلها عند الاستيراد (REPORT_SHEETS) */
+function regReportSheets(){
+  const list=assets.filter(a=>!isAC(a)).map(a=>({a,...assetStats(a)})).sort((x,y)=>String(x.a.code).localeCompare(String(y.a.code),'en',{numeric:true}));
+  const head=['الكود','الاسم / الطراز','النوع','القسم','الحالة (5 حالات)','الحالة التشغيلية','المبنى','الدور','المكان / الغرفة','الماركة','الموديل','المواصفات','القدرة','وحدة القدرة','تاريخ / سنة التركيب','العمر (سنة)','العمر الافتراضي','قيمة الاستبدال (ج.م)','عدد الأعطال','أعطال آخر 12 شهراً','تاريخ آخر عطل','إجمالي التكلفة (ج.م)','القرار','سبب القرار','سنة التنفيذ المخططة','تكلفة الاستبدال المقدّرة (ج.م)','نُفِّذ؟','ملاحظات','طريقة التسجيل','العدد','يحتاج إصلاح','تالف'];
+  const rows=list.map(x=>{const a=x.a,g=isGrp(a);return[a.code,a.name||'',a.type||'',secA(a),effCond(x),x.st,a.b||'',a.f||'',a.r||(a.f?'':a.loc||''),a.brand||'',a.model||'',a.specs||'',+a.cap||'',a.capu||'',a.pdate||yearOf(a.inst)||'',x.age===null?'':x.age,x.life,+a.value||'',x.ns.length,x.r12,toD(x.last)||'',Math.round(x.cost*100)/100,a.dec||'',a.decWhy||'',a.decYear||'',+a.decCost||'',a.decDone?'نعم':'',[a.notes,a.note].filter(Boolean).join(' – '),g?'مجموعة':'فردي',g?(+a.qty||''):'',g?(+a.qtyFix||''):'',g?(+a.qtyDead||''):'']});
+  const fl=[];list.forEach(x=>x.ns.slice().sort((p,q)=>String(iso(p.date)).localeCompare(String(iso(q.date)))).forEach(n=>fl.push([x.a.code,x.a.name||'',n.ref,toD(n.date)||'',n.details||'',n.status||'',Math.round(noticeCost(n)*100)/100])));
+  const lg=assetLog.slice().reverse().filter(l=>{const z=assetByCode(l.code);return !(z&&isAC(z))}).map(l=>[l.code,String(l.at).slice(0,16).replace('T',' '),l.kind,l.text,l.by||'']);
+  return[
+    {name:'سجل الأصول',xml:uxSheet(head,rows,[10,32,18,14,16,22,12,12,26,12,12,24,9,10,14,10,12,16,10,12,13,16,16,30,12,16,8,28,12,8,12,8])},
+    {name:'أعطال الأصول',xml:uxSheet(['الكود','اسم الأصل','الإخطار','التاريخ','العطل','الحالة','التكلفة (ج.م)'],fl,[10,30,10,12,40,16,14])},
+    {name:'سجل القرارات',xml:uxSheet(['الكود','الوقت','النوع','التفاصيل','بواسطة'],lg,[10,18,14,50,24])}
+  ];
 }
