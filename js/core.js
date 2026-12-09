@@ -33,8 +33,8 @@ function rnd(date,r){r=r||{};if(date<RCUT||r.v===2)return{marks:r.marks||{},note
 function carry(marks,notes,from,to){if(AL(from)===AL(to))return{marks:{...marks},notes:{...notes}};return noneFix(mapRound(marks,notes,AL(from),AL(to)),to)}
 const ST=['تم الإصلاح','غير قابل للإصلاح'];const LEGST=['تم جزئياً','إصلاح مؤقت','جاري التنفيذ','لم يتم الإصلاح'];const normN=o=>(LEGST.includes(o.status)?{...o,status:''}:o);
 const PST=['لم يُطلب','جاري إعداد الطلب','تم الطلب','تم الشراء/التوريد','صرف من المخزن','تم التركيب'];
-const APR=['بانتظار الموافقة','تمت الموافقة','لم تتم الموافقة'];
-const aprOf=p=>p.appr||'بانتظار الموافقة';
+const APR=['لم تتم الموافقة','تمت الموافقة'];
+const aprOf=p=>p.appr==='تمت الموافقة'?'تمت الموافقة':'لم تتم الموافقة';
 const DELV=p=>p.status==='تم التركيب'?'تم التركيب':['تم الشراء/التوريد','صرف من المخزن'].includes(p.status)?'تم التوريد':'لم يتم';
 const stCls=s=>s==='تم الإصلاح'?'s-ok':s==='غير قابل للإصلاح'?'s-bad':'s-warn';
 let db=null,notices=[],purchases=[],rounds={},tab='daily',assetLog=[],jobsheets=[],assets=[],stock=[],settings={},auditLog=[],rdate=ymd(new Date());

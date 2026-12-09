@@ -20,7 +20,7 @@ function vPurch(){
   purchases.slice().filter(pfOK).sort((a,b)=>(num(a.ref)||1e9)-(num(b.ref)||1e9)||a.k-b.k).forEach(p=>{const n=notices.find(x=>x.ref===p.ref)||{};
     const refSel=`<select onchange="db.collection('purchases').doc('${p.id}').update({ref:this.value})"><option value=""></option>${notices.slice().reverse().map(x=>`<option value="${x.ref}" ${x.ref===p.ref?'selected':''}>${x.ref}</option>`).join('')}</select>`;
     h+=`<tr><td class="noprint"><input type="checkbox" ${prSel.has(p.id)?'checked':''} onchange="togglePR('${p.id}',this.checked)"></td><td>${p.k}</td><td>${refSel}</td><td class="l">${esc(n.dept||p.notes)}</td><td class="l">${esc(p.item)}</td><td>${p.qty??''}</td><td>${esc(p.prNo||'')}</td><td>${fd(p.rdate)}</td>
-    <td class="${aprOf(p)==='تمت الموافقة'?'s-ok':aprOf(p)==='لم تتم الموافقة'?'s-bad':'s-warn'}"><select onchange="setApproval('${p.id}',this.value)">${APR.map(s=>`<option ${s===aprOf(p)?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td class="${aprOf(p)==='تمت الموافقة'?'s-ok':'s-bad'}"><select onchange="setApproval('${p.id}',this.value)">${APR.map(s=>`<option ${s===aprOf(p)?'selected':''}>${s}</option>`).join('')}</select></td>
     <td class="${['تم الشراء/التوريد','صرف من المخزن','تم التركيب'].includes(p.status)?'s-ok':p.status==='لم يُطلب'?'s-bad':'s-warn'}"><select onchange="setPurchStatus('${p.id}',this.value)">${PST.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select></td><td class="${DELV(p)==='لم يتم'?'s-warn':'s-ok'}">${DELV(p)==='لم يتم'?'—  لم يتم':'✓ '+DELV(p)}</td><td>${fd(p.ddate)}</td><td>${fd(p.idate)}</td><td class="noprint"><div style="display:flex;gap:4px;justify-content:center"><button class="btn sm alt" onclick="openEdit('purchases','${p.id}')">تعديل</button><button class="btn sm" style="background:#b42318" onclick="delItem('purchases','${p.id}')">حذف</button></div></td></tr>`});
   return h+'</table></div>';
 }
@@ -59,7 +59,7 @@ async function savePurch(){
 /* ---------- الموافقة على الطلب ---------- */
 async function setApproval(id,v){
   const p=purchases.find(x=>x.id===id);if(!p)return;
-  const o={appr:v,apprDate:v==='بانتظار الموافقة'?'':ymd(new Date())};
+  const o={appr:v,apprDate:v==='تمت الموافقة'?ymd(new Date()):''};
   Object.assign(p,o);await db.collection('purchases').doc(id).update(o);
 }
 /* ---------- استيراد شيت «طلبات الشراء» القديم (م / التاريخ / الصنف / عدد / ملاحظات) ---------- */
@@ -80,11 +80,11 @@ async function importOldPurchases(f){
       const item=String(r[cI]??'').trim();if(!item)continue;
       if(purchases.some(x=>x.src==='excel'&&String(x.req)===req&&x.item===item)){skipped++;continue}
       const k=nextK(),id=uid('p',k);
-      const o={k,ref:'',req,rdate:rd,item,qty:+r[cQ]||1,status:'جاري إعداد الطلب',appr:'بانتظار الموافقة',apprDate:'',ddate:'',idate:'',notes:String(r[cN]??'').trim(),src:'excel'};
+      const o={k,ref:'',req,rdate:rd,item,qty:+r[cQ]||1,status:'جاري إعداد الطلب',appr:'لم تتم الموافقة',apprDate:'',ddate:'',idate:'',notes:String(r[cN]??'').trim(),src:'excel'};
       purchases.push({id,...o});
       await db.collection('purchases').doc(id).set(o);added++;
     }
-    msg.textContent=`تم استيراد ${added} صنف${skipped?' – تخطّي '+skipped+' مكرر':''}. الموافقة افتراضياً «بانتظار الموافقة» والحالة «جاري إعداد الطلب» – عدّلها من الجدول.`;
+    msg.textContent=`تم استيراد ${added} صنف${skipped?' – تخطّي '+skipped+' مكرر':''}. الموافقة افتراضياً «لم تتم الموافقة» والحالة «جاري إعداد الطلب» – عدّلها من الجدول.`;
     render();
   }catch(e){msg.textContent='تعذر الاستيراد: '+e.message}
 }
