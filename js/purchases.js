@@ -14,12 +14,14 @@ function vPurch(){
   <label>الإخطار<select id="p_ref">${notices.slice().reverse().map(n=>`<option value="${n.ref}">${n.ref} – ${esc(n.dept)}</option>`).join('')}</select></label>
   <label>تاريخ الطلب<input type="date" id="p_rdate" value="${ymd(new Date())}"></label>
   <label>الصنف<input id="p_item"></label><label>الكمية<input id="p_qty" type="number" value="1" style="width:70px"></label>
-  <button class="btn" onclick="savePurch()">حفظ</button><button class="btn alt" onclick="pdf('طلبات_الشراء')">تصدير PDF</button><button class="btn alt" onclick="wordExp('طلبات_الشراء')">تصدير Word</button><button class="btn" onclick="openPR()">طباعة طلب شراء PR (للأصناف المحددة)</button></div></div>
-  ${pFilterBar()}${prBar()}<div class="card wrap" id="rep"><h3>طلبات الشراء – مستشفى الابتسامة</h3><table><tr><th class="noprint"><input type="checkbox" title="تحديد الكل" onchange="selAllPR(this.checked)"></th>${['م','الإخطار','القسم','الصنف','الكمية','رقم PR','تاريخ الطلب','الحالة','تاريخ التوريد','تاريخ التركيب'].map(x=>`<th>${x}</th>`).join('')}<th class="noprint">إجراءات</th></tr>`;
+  <button class="btn" onclick="savePurch()">حفظ</button><button class="btn alt" onclick="pdf('طلبات_الشراء')">تصدير PDF</button><button class="btn alt" onclick="wordExp('طلبات_الشراء')">تصدير Word</button><button class="btn" onclick="openPR()">طباعة طلب شراء PR (للأصناف المحددة)</button>
+  <button class="btn alt" onclick="exportPurchSheet()">تصدير Excel (شكل الشيت)</button><label class="btn alt" style="flex-direction:row">استيراد شيت طلبات الشراء<input type="file" accept=".xlsx" onchange="importOldPurchases(this.files[0]);this.value=''" hidden></label></div><div id="pmsg" class="msg"></div></div>
+  ${pFilterBar()}${prBar()}<div class="card wrap" id="rep"><h3>طلبات الشراء – مستشفى الابتسامة</h3><table><tr><th class="noprint"><input type="checkbox" title="تحديد الكل" onchange="selAllPR(this.checked)"></th>${['م','الإخطار','القسم','الصنف','الكمية','رقم PR','تاريخ الطلب','الموافقة','الحالة','التوريد / التركيب','تاريخ التوريد','تاريخ التركيب'].map(x=>`<th>${x}</th>`).join('')}<th class="noprint">إجراءات</th></tr>`;
   purchases.slice().filter(pfOK).sort((a,b)=>(num(a.ref)||1e9)-(num(b.ref)||1e9)||a.k-b.k).forEach(p=>{const n=notices.find(x=>x.ref===p.ref)||{};
     const refSel=`<select onchange="db.collection('purchases').doc('${p.id}').update({ref:this.value})"><option value=""></option>${notices.slice().reverse().map(x=>`<option value="${x.ref}" ${x.ref===p.ref?'selected':''}>${x.ref}</option>`).join('')}</select>`;
     h+=`<tr><td class="noprint"><input type="checkbox" ${prSel.has(p.id)?'checked':''} onchange="togglePR('${p.id}',this.checked)"></td><td>${p.k}</td><td>${refSel}</td><td class="l">${esc(n.dept||p.notes)}</td><td class="l">${esc(p.item)}</td><td>${p.qty??''}</td><td>${esc(p.prNo||'')}</td><td>${fd(p.rdate)}</td>
-    <td class="${['تم الشراء/التوريد','صرف من المخزن','تم التركيب'].includes(p.status)?'s-ok':p.status==='لم يُطلب'?'s-bad':'s-warn'}"><select onchange="setPurchStatus('${p.id}',this.value)">${PST.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select></td><td>${fd(p.ddate)}</td><td>${fd(p.idate)}</td><td class="noprint"><div style="display:flex;gap:4px;justify-content:center"><button class="btn sm alt" onclick="openEdit('purchases','${p.id}')">تعديل</button><button class="btn sm" style="background:#b42318" onclick="delItem('purchases','${p.id}')">حذف</button></div></td></tr>`});
+    <td class="${aprOf(p)==='تمت الموافقة'?'s-ok':aprOf(p)==='لم تتم الموافقة'?'s-bad':'s-warn'}"><select onchange="setApproval('${p.id}',this.value)">${APR.map(s=>`<option ${s===aprOf(p)?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td class="${['تم الشراء/التوريد','صرف من المخزن','تم التركيب'].includes(p.status)?'s-ok':p.status==='لم يُطلب'?'s-bad':'s-warn'}"><select onchange="setPurchStatus('${p.id}',this.value)">${PST.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select></td><td class="${DELV(p)==='لم يتم'?'s-warn':'s-ok'}">${DELV(p)==='لم يتم'?'—  لم يتم':'✓ '+DELV(p)}</td><td>${fd(p.ddate)}</td><td>${fd(p.idate)}</td><td class="noprint"><div style="display:flex;gap:4px;justify-content:center"><button class="btn sm alt" onclick="openEdit('purchases','${p.id}')">تعديل</button><button class="btn sm" style="background:#b42318" onclick="delItem('purchases','${p.id}')">حذف</button></div></td></tr>`});
   return h+'</table></div>';
 }
 async function addItemFor(ref,id){
@@ -53,4 +55,55 @@ async function savePurch(){
   await db.collection('purchases').doc(uid('p',k)).set(o);
   $('#p_item').value='';$('#p_qty').value=1;
   toast('تمت الإضافة ✓');
+}
+/* ---------- الموافقة على الطلب ---------- */
+async function setApproval(id,v){
+  const p=purchases.find(x=>x.id===id);if(!p)return;
+  const o={appr:v,apprDate:v==='بانتظار الموافقة'?'':ymd(new Date())};
+  Object.assign(p,o);await db.collection('purchases').doc(id).update(o);
+}
+/* ---------- استيراد شيت «طلبات الشراء» القديم (م / التاريخ / الصنف / عدد / ملاحظات) ---------- */
+async function importOldPurchases(f){
+  if(!f)return;const msg=$('#pmsg');
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
+    const hi=rows.findIndex(r=>r.some(c=>String(c).trim()==='الصنف'));
+    if(hi<0){msg.textContent='لم أجد عمود «الصنف» في الشيت';return}
+    const H=rows[hi].map(c=>String(c).trim()),col=n=>H.indexOf(n);
+    const cM=col('م'),cD=col('التاريخ'),cI=col('الصنف'),cQ=col('عدد')>=0?col('عدد'):col('الكمية'),cN=col('ملاحظات');
+    let req='',rd='',added=0,skipped=0;
+    for(const r of rows.slice(hi+1)){
+      if(String(r[cM]).trim()!=='')req=String(r[cM]).trim();
+      if(String(r[cD]).trim()!=='')rd=iso(r[cD]);
+      const item=String(r[cI]??'').trim();if(!item)continue;
+      if(purchases.some(x=>x.src==='excel'&&String(x.req)===req&&x.item===item)){skipped++;continue}
+      const k=nextK(),id=uid('p',k);
+      const o={k,ref:'',req,rdate:rd,item,qty:+r[cQ]||1,status:'جاري إعداد الطلب',appr:'بانتظار الموافقة',apprDate:'',ddate:'',idate:'',notes:String(r[cN]??'').trim(),src:'excel'};
+      purchases.push({id,...o});
+      await db.collection('purchases').doc(id).set(o);added++;
+    }
+    msg.textContent=`تم استيراد ${added} صنف${skipped?' – تخطّي '+skipped+' مكرر':''}. الموافقة افتراضياً «بانتظار الموافقة» والحالة «جاري إعداد الطلب» – عدّلها من الجدول.`;
+    render();
+  }catch(e){msg.textContent='تعذر الاستيراد: '+e.message}
+}
+/* ---------- تصدير Excel بنفس شكل الشيت + الموافقة + التوريد/التركيب ---------- */
+function exportPurchSheet(){
+  const list=purchases.slice().filter(pfOK).sort((a,b)=>(num(a.req||a.ref)||1e9)-(num(b.req||b.ref)||1e9)||a.k-b.k);
+  const head=['م','التاريخ','الصنف','عدد','ملاحظات','الموافقة','التوريد / التركيب','تاريخ التوريد','تاريخ التركيب'];
+  const aoa=[['طلبات الشراء'],head],merges=[{s:{r:0,c:0},e:{r:0,c:head.length-1}}];
+  let prev=null,start=0;
+  const close=end=>{if(prev!==null&&end>start)[0,1].forEach(c=>merges.push({s:{r:start,c},e:{r:end,c}}))};
+  list.forEach((p,i)=>{
+    const g=p.req||p.ref||p.k,r=i+2,first=g!==prev;
+    if(first){close(r-1);start=r;prev=g}
+    const n=notices.find(x=>x.ref===p.ref)||{};
+    aoa.push([first?g:'',first?fd(p.rdate):'',p.item,p.qty??'',p.notes||n.dept||'',aprOf(p),DELV(p),fd(p.ddate),fd(p.idate)]);
+  });
+  close(list.length+1);
+  const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=merges;ws['!rtl']=true;
+  ws['!cols']=[{wch:6},{wch:13},{wch:34},{wch:7},{wch:30},{wch:17},{wch:17},{wch:13},{wch:13}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'طلبات الشراء');
+  XLSX.writeFile(wb,'طلبات_الشراء_'+ymd(new Date())+'.xlsx');
 }
