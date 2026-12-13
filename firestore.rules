@@ -1,20 +1,47 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function email() { return request.auth.token.email.lower(); }
     function isAdmin() {
-      return request.auth != null && request.auth.token.email == 'mohamedkhaledsalem3@gmail.com';
+      return request.auth != null && email() == 'mohamedkhaledsalem3@gmail.com';
     }
+    // وثيقة صلاحيات المستخدم (المفتاح = الإيميل بحروف صغيرة)
+    function hasMe() {
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(email()));
+    }
+    function me() {
+      return get(/databases/$(database)/documents/users/$(email())).data;
+    }
+    function active() {
+      return hasMe() && me().get('disabled', false) != true;
+    }
+    function isCustom() { return active() && me().get('role', '') == 'custom'; }
+    // مدخل بيانات: من القائمة القديمة (لو لسه موجود) أو من شاشة المستخدمين
     function isEntry() {
-      return request.auth != null && request.auth.token.email in ['saed@ebtesama.com', 'ragb@ebtesama.com'];
+      return request.auth != null && (
+        (email() in ['saed@ebtesama.com', 'ragb@ebtesama.com'] && !(hasMe() && me().get('disabled', false) == true))
+        || (active() && me().get('role', '') == 'entry')
+      );
     }
-    // مدخل البيانات: يكتب فقط في صندوق الوارد، ولا يقرأ ولا يعدّل ولا يحذف أي شيء
+
+    // المستخدمين: المدير يدير، وكل مستخدم يقرأ وثيقته هو فقط
+    match /users/{uid} {
+      allow read: if isAdmin() || (request.auth != null && email() == uid);
+      allow write: if isAdmin();
+    }
+    // مدخل البيانات: يكتب فقط في صندوق الوارد
     match /inbox/{id} {
       allow create: if isEntry() && request.resource.data.type in ['notice', 'purchase', 'mark', 'round'];
       allow read, update, delete: if isAdmin();
     }
-    // كل ما عدا ذلك للمدير فقط
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    // سجل التعديلات: أي مستخدم بصلاحية تعديل يكتب فيه، والقراءة بصلاحية صفحة السجل
+    match /auditLog/{id} {
+      allow create: if isCustom() && me().get('w', []).size() > 0;
+    }
+    // باقي المجموعات: المدير كل شيء، والمستخدم المخصص حسب القوائم r (قراءة) و w (كتابة) المحفوظة في وثيقته
+    match /{col}/{id} {
+      allow read: if isAdmin() || (isCustom() && col in me().get('r', []));
+      allow write: if isAdmin() || (isCustom() && col in me().get('w', []));
     }
   }
 }
