@@ -29,12 +29,28 @@
     const [a,f,au]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
     const app=a.initializeApp(window.FIREBASE_CONFIG);
     const auth=au.getAuth(app);
+    /* إنشاء مستخدم من غير ما المدير يخرج: بنستخدم نسخة تانية مؤقتة من التطبيق */
+    window.fbAdmin={
+      async createUser(email,pw){const a2=a.initializeApp(window.FIREBASE_CONFIG,'adm'+Date.now());const x=au.getAuth(a2);try{await au.createUserWithEmailAndPassword(x,email,pw)}finally{try{await au.signOut(x)}catch(e){}try{await a.deleteApp(a2)}catch(e){}}},
+      resetPw:email=>au.sendPasswordResetEmail(auth,email)
+    };
     let cache;try{cache=f.persistentLocalCache({tabManager:f.persistentMultipleTabManager()})}catch(e){cache=f.persistentLocalCache()}
     const fs=f.initializeFirestore(app,{localCache:cache,ignoreUndefinedProperties:true});
     const pend={},fc={};
     const upd=()=>{window._pend=Object.values(pend).reduce((a,b)=>a+b,0);const v=Object.values(fc);window._fcAll=v.length>0&&v.every(Boolean);if(window.syncUI)window.syncUI()};
     const fail=e=>{console.error(e);if(window.syncFail)window.syncFail(e)};
-    await new Promise(res=>au.onAuthStateChanged(auth,u=>{if(u){const l=document.getElementById('lg');if(l)l.remove();window.USER_EMAIL=u.email;{const w=document.getElementById('who');if(w)w.textContent=u.email}window.doLogout=async()=>{if(window._pend>0&&!confirm('فيه بيانات لسه ماترفعتش للسيرفر ('+window._pend+'). لو خرجت دلوقتي ممكن تضيع. تخرج برضه؟'))return;if(!confirm('تسجيل الخروج من البرنامج؟'))return;try{await au.signOut(auth)}catch(e){}if(!window._pend){try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch(e){}}location.reload()};window.ROLE=(!window.ADMIN_EMAIL||(u.email||'').toLowerCase()===window.ADMIN_EMAIL.toLowerCase())?'admin':'entry';res()}else loginUI(au,auth)}));
+    await new Promise(res=>au.onAuthStateChanged(auth,async u=>{if(u){const l=document.getElementById('lg');if(l)l.remove();window.USER_EMAIL=u.email;{const w=document.getElementById('who');if(w)w.textContent=u.email}window.doLogout=async()=>{if(window._pend>0&&!confirm('فيه بيانات لسه ماترفعتش للسيرفر ('+window._pend+'). لو خرجت دلوقتي ممكن تضيع. تخرج برضه؟'))return;if(!confirm('تسجيل الخروج من البرنامج؟'))return;try{await au.signOut(auth)}catch(e){}if(!window._pend){try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch(e){}}location.reload()};const em=(u.email||'').toLowerCase();
+      if(!window.ADMIN_EMAIL||em===window.ADMIN_EMAIL.toLowerCase())window.ROLE='admin';
+      else{
+        let ud=null;const ck='uperm_'+em;
+        try{const sn=await f.getDoc(f.doc(fs,'users',em));ud=sn.exists()?sn.data():null;try{localStorage.setItem(ck,JSON.stringify(ud))}catch(e){}}
+        catch(e){try{ud=JSON.parse(localStorage.getItem(ck)||'null')}catch(_){}}
+        if(ud&&ud.disabled){alert('الحساب ده موقوف. كلّم المدير.');try{await au.signOut(auth)}catch(e){}location.reload();return}
+        window.USER_DOC=ud;
+        window.ROLE=ud&&ud.role==='custom'?'custom':'entry';
+        window.PERMS=ud&&ud.role==='custom'?{pages:ud.pages||{},r:ud.r||[],w:ud.w||[]}:null;
+      }
+      res()}else loginUI(au,auth)}));
     return{collection:n=>({
       onSnapshot:cb=>f.onSnapshot(f.collection(fs,n),{includeMetadataChanges:true},s=>{pend[n]=s.docs.filter(d=>d.metadata.hasPendingWrites).length;fc[n]=s.metadata.fromCache;upd();cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))})}),
       doc:id=>{const r=f.doc(fs,n,id);return{set:d=>{f.setDoc(r,d).catch(fail);return Promise.resolve()},update:d=>{f.updateDoc(r,d).catch(fail);return Promise.resolve()},delete:()=>{f.deleteDoc(r).catch(fail);return Promise.resolve()}}}})};
