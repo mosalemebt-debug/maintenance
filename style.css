@@ -147,4 +147,25 @@ table.compact th:nth-child(1),table.compact td:nth-child(1),table.compact th:nth
 
 /* صفحات العرض فقط للمستخدم المخصص */
 body.ro #fab,body.ro .addf{display:none!important}
-body.ro main .wrap input,body.ro main .wrap select,body.ro main .wrap textarea,body.ro main .wrap button{pointer-events:none;opacity:.75}
+body.ro main .wrap input:not([type=checkbox]),body.ro main .wrap select,body.ro main .wrap textarea,body.ro main .wrap button{pointer-events:none;opacity:.75}
+
+/* تحديد الإخطارات للطباعة */
+.nsel{flex-direction:row;align-items:center;justify-content:center;gap:6px;color:inherit;font-size:inherit;cursor:pointer;white-space:nowrap}
+.nsel input{width:18px!important;min-width:18px!important;min-height:18px;flex:0 0 18px!important;margin:0}
+@media print{#prpages .prpage.rtl{padding:0 2px}#prpages .prpage:last-child{page-break-after:auto;break-after:auto}}
+/* إخطار الصيانة – الشكل الثاني */
+.prpage.nt2{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.nt2 .h2{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#1b3a57;color:#fff;padding:12px 16px;border-radius:8px;text-align:center}
+.nt2 .h2t b{font-size:26px}
+.nt2 .h2n{background:#fff;color:#1b3a57;border-radius:6px;padding:6px 18px}.nt2 .h2n b{font-size:22px}
+.nt2 .k2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.nt2 .k2 div{border:1.5px solid #1b3a57;border-radius:6px;padding:5px;text-align:center}
+.nt2 .k2 span,.nt2 .a2 span{display:block;font-size:10px;color:#555}
+.nt2 .k2 b{font-size:15px}
+.nt2 .s2{margin-top:10px;background:#eaf1f8;color:#1b3a57;font-weight:800;font-size:13px;padding:4px 10px;border-inline-start:6px solid #1b3a57}
+.nt2 table.f2 td,.nt2 table.f2 th{border:1px solid #9aa9b8;padding:5px 8px;text-align:right}
+.nt2 table.f2 th{background:#f4f7fa;color:#1b3a57;font-weight:700;width:17%;white-space:nowrap}
+.nt2 table.f2 td{width:33%;font-weight:700}
+.nt2 table.c td,.nt2 table.c th{text-align:center;width:auto}
+.nt2 table.g2 th{width:25%}.nt2 table.g2 td{height:60px}
+.nt2 .a2{border:1px solid #9aa9b8;padding:6px 10px;font-weight:700;font-size:13px;white-space:pre-wrap;word-break:break-word}
