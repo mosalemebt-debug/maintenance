@@ -28,7 +28,7 @@ function ntPage(n){
   const sts=['','تم الإصلاح','غير قابل للإصلاح'];
   return `<div class="prpage rtl">
   <table><tr><td style="width:22%;border:0"></td><td style="border:0"><div class="t">إخطار صيانة</div><div>Maintenance Notice</div></td><td style="width:26%;border:0"><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</td></tr></table>
-  <table style="margin-top:4px"><tr>${cell('رقم الإخطار',n.ref)}${cell('التاريخ',fd(n.date))}${cell('الوقت',n.time)}${cell('الأولوية',si.pr)}</tr>
+  <table style="margin-top:4px"><tr>${cell('رقم الإخطار',n.ref)}${cell('التاريخ',fd(n.date))}${cell('وقت البدء',n.time)}${cell('الأولوية',si.pr)}</tr>
   <tr>${cell('القسم',n.dept)}${cell('الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – '))}${cell('مسؤول الإخطار',n.reporter)}${cell('توقيع مسؤول الإخطار','')}</tr>
   <tr>${cell('التخصص',tradeOf(n))}${cell('الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '))}${cell('المهلة المستهدفة',SLA_H[si.pr]+' ساعة')}${cell('موقف المهلة',si.txt)}</tr>
   <tr>${cell('التصنيف الأصلي للعطل',n.cls,2)}${cell('العدد المتأثر',n.aff||'')}${cell('يحتاج شراء؟',n.needbuy)}</tr></table>
@@ -38,7 +38,7 @@ function ntPage(n){
   <tr><td class="l" style="height:50px;vertical-align:top"><div class="g">القطع / المواد المستخدمة</div><div>${its.map(p=>esc(p.item)+' × '+(p.qty??'')+(p.status==='صرف من المخزن'?' (من المخزن)':'')).join('، ')}</div></td></tr></table>
   ${its.length?`<table style="margin-top:4px"><tr><th>الصنف</th><th>الكمية</th><th>حالة الشراء</th><th>تاريخ الطلب</th><th>تاريخ التوريد</th></tr>${its.map(p=>`<tr><td>${esc(p.item)}${p.spec?' – '+esc(p.spec):''}</td><td>${esc(p.qty)}</td><td>${esc(p.status)}</td><td>${fd(p.rdate)}</td><td>${fd(p.ddate)}</td></tr>`).join('')}</table>`:''}
   <table style="margin-top:4px"><tr><td class="l" style="height:40px;vertical-align:top"><div class="g">ملاحظات</div><div>${esc(n.notes)}</div></td></tr></table>
-  <table style="margin-top:4px"><tr>${cell('ممثل الصيانة',n.rep)}${cell('تاريخ الإصلاح',fd(n.fixdate))}${cell('وقت البدء / الانتهاء','')}${cell('التكلفة (ج.م)',noticeCost(n)?money(noticeCost(n)):'')}</tr>
+  <table style="margin-top:4px"><tr>${cell('ممثل الصيانة',n.rep)}${cell('تاريخ الإصلاح',fd(n.fixdate))}${cell('وقت الانتهاء',n.endtime)}${cell('التكلفة (ج.م)',noticeCost(n)?money(noticeCost(n)):'')}</tr>
   <tr><td colspan="4" class="l"><div class="g">الحالة</div><div>${sts.map(s=>ckb((n.status||'')===s)+' '+(s||'مفتوح')).join(' &nbsp;&nbsp; ')} &nbsp;&nbsp; ${ckb(n.needbuy==='نعم')} يحتاج شراء</div></td></tr></table>
   <table style="margin-top:8px"><tr><td class="l" style="height:60px;width:33%"><div class="g">توقيع ممثل الصيانة</div></td><td class="l" style="width:33%"><div class="g">اعتماد مدير الصيانة</div></td><td class="l"><div class="g">استلام القسم بعد الإصلاح (الاسم / التوقيع / التاريخ)</div></td></tr></table></div>`;
 }
@@ -51,10 +51,10 @@ function ntPage2(n){
   const area=(t,x,h)=>`<div class="a2" style="min-height:${h}px"><span>${t}</span>${v(x)}</div>`;
   return `<div class="prpage rtl nt2">
   <div class="h2"><div><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</div><div class="h2t"><b>إخطار صيانة</b><br>Maintenance Notice</div><div class="h2n">رقم الإخطار<br><b>${v(n.ref)}</b></div></div>
-  <div class="k2">${[['التاريخ',fd(n.date)],['الوقت',n.time],['الأولوية',si.pr],['الحالة',st]].map(x=>`<div><span>${x[0]}</span><b>${v(x[1])}</b></div>`).join('')}</div>
+  <div class="k2">${[['التاريخ',fd(n.date)],['وقت البدء',n.time],['الأولوية',si.pr],['الحالة',st]].map(x=>`<div><span>${x[0]}</span><b>${v(x[1])}</b></div>`).join('')}</div>
   ${sec('بيانات البلاغ',pairs([['القسم',n.dept,'الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – ')],['مسؤول الإخطار',n.reporter,'التخصص',tradeOf(n)],['الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '),'العدد المتأثر',n.aff||''],['التصنيف الأصلي',n.cls,'يحتاج شراء؟',n.needbuy],['المهلة المستهدفة',SLA_H[si.pr]+' ساعة','موقف المهلة',si.txt]]))}
   ${sec('وصف العطل',area('',n.details,70))}
-  ${sec('أعمال الصيانة',area('الإجراء المتخذ',n.action,70)+pairs([['ممثل الصيانة',n.rep,'تاريخ الإصلاح',fd(n.fixdate)],['وقت البدء / الانتهاء','','التكلفة (ج.م)',cost?money(cost):'']]))}
+  ${sec('أعمال الصيانة',area('الإجراء المتخذ',n.action,70)+pairs([['ممثل الصيانة',n.rep,'تاريخ الإصلاح',fd(n.fixdate)],['وقت الانتهاء',n.endtime,'التكلفة (ج.م)',cost?money(cost):'']]))}
   ${its.length?sec('القطع والمشتريات',`<table class="f2 c"><tr><th>الصنف</th><th>الكمية</th><th>حالة الشراء</th><th>تاريخ الطلب</th><th>تاريخ التوريد</th></tr>${its.map(p=>`<tr><td>${v(p.item)}${p.spec?' – '+v(p.spec):''}</td><td>${v(p.qty)}</td><td>${v(p.status)}</td><td>${fd(p.rdate)}</td><td>${fd(p.ddate)}</td></tr>`).join('')}</table>`):''}
   ${sec('ملاحظات',area('',n.notes,40))}
   ${sec('التوقيعات',`<table class="f2 c g2"><tr><th>مسؤول الإخطار</th><th>ممثل الصيانة</th><th>مدير الصيانة</th><th>استلام القسم بعد الإصلاح</th></tr><tr>${'<td></td>'.repeat(4)}</tr></table>`)}
