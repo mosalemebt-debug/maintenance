@@ -3,7 +3,7 @@
 const FURN_T=['باب','شباك','كرسي','كنب','سرير','دولاب','مكتب','ترابيزة','ستارة','تلفزيون','أخرى'];
 const HIDE_T=['نظام إنذار حريق','حضانة أطفال','غسالة / مجفف / مكواة','تكييف'];
 const secDef=t=>FURN_T.includes(t)||(GRP_TYPES.includes(t)&&!['حوض','قاعدة','خلاط','كشاف','دش'].includes(t)&&!PFX_BASE_ENG.includes(t))?'تجهيزات':'هندسي';
-const PFX_BASE_ENG=['تكييف','مولد','لوحة كهرباء','موتور مياه','مصعد','محطة غازات','غسالة / مجفف / مكواة','غسالة','مجفف','مكواة','سخان مياه','نظام نداء ممرضات','UPS','ثلاجة','شفاط','مخرج غاز طبي'];
+const PFX_BASE_ENG=['تكييف','مولد','لوحة كهرباء','ATS','محول','موتور مياه','طلمبة حريق','طلمبة جوكي','مصعد','محطة غازات','راك أكسجين','راك نيتروجين','راك CO2','كومبريسور هواء طبي','مخفض / منظم غاز','خزان مياه','غسالة / مجفف / مكواة','غسالة','مجفف','مكواة','مغسلة / مجفف صناعي','سخان مياه','نظام نداء ممرضات','سنترال','NVR','كاميرا','راك داتا','UPS','كونسليد','فريش اير','ثلاجة','شفاط','مخرج غاز طبي'];
 const CONDS=['جيد ويعمل','يعمل ويحتاج صيانة','تالف ويحتاج إصلاح','تالف ويحتاج إحلال أو استبدال','خارج الخدمة'];
 const secOf=t=>(settings.secMap||{})[t]||secDef(t);
 const secA=a=>a.sec||secOf(a.type);
@@ -24,10 +24,17 @@ function locStr(){const i=$('#as_lc')?$('#as_lc').value:'',r=i!==''?locRows()[+i
 async function addLoc(){const g=k=>$('#lc_'+k).value.trim(),o={b:g('b'),f:g('f'),r:g('r')};
   if(!o.b||!o.f){alert('اكتب المبنى والدور على الأقل');return}
   await saveSet('locations',{rows:[...locRows(),o]});['b','f','r'].forEach(k=>$('#lc_'+k).value='');toast('اتضاف الموقع ✓');render();}
+/* تعليم موقع «لا يحتاج مرور يومي» — قائمة المرور اليومي بتتبنى من المواقع (P2-15) */
+async function togLocNr(i){
+  const r=[...locRows()],x=r[i];if(!x)return;
+  r[i]={...x,nr:!x.nr};
+  await saveSet('locations',{rows:r});
+  toast(r[i].nr?'الموقع اتشال من المرور اليومي':'الموقع رجع للمرور اليومي');render();
+}
 async function delLoc(i){if(!confirm('حذف الموقع من القائمة؟ الأصول المسجلة عليه مش هتتأثر.'))return;
   const r=[...locRows()];r.splice(i,1);await saveSet('locations',{rows:r});render();}
 function vLocSet(){const r=locRows();
-  return `<div class="card addf"><b>إعدادات المواقع (مبنى › دور › غرفة)</b><div class="row" style="margin-top:6px"><label>المبنى<input id="lc_b" data-keep="1"></label><label>الدور<input id="lc_f" data-keep="1"></label><label>الغرفة<input id="lc_r" data-keep="1"></label><button class="btn" onclick="addLoc()">إضافة موقع</button></div>${locTools()}<details style="margin-top:6px"><summary>المواقع الحالية (${r.length})</summary>${r.map((x,i)=>`<span style="display:inline-flex;gap:4px;margin:2px;border:1px solid var(--bd);border-radius:14px;padding:2px 4px 2px 10px">${esc(locLbl(x))}<button class="btn sm alt" onclick="delLoc(${i})">✕</button></span>`).join('')}</details></div>`}
+  return `<div class="card addf"><b>إعدادات المواقع (مبنى › دور › غرفة)</b><div class="row" style="margin-top:6px"><label>المبنى<input id="lc_b" data-keep="1"></label><label>الدور<input id="lc_f" data-keep="1"></label><label>الغرفة<input id="lc_r" data-keep="1"></label><button class="btn" onclick="addLoc()">إضافة موقع</button></div>${locTools()}<details style="margin-top:6px"><summary>المواقع الحالية (${r.length})</summary>${r.map((x,i)=>`<span style="display:inline-flex;gap:4px;margin:2px;border:1px solid var(--bd);border-radius:14px;padding:2px 4px 2px 10px;${x.nr?'opacity:.55':''}">${esc(locLbl(x))}<button class="btn sm alt" title="هل يحتاج مرور يومي؟" onclick="togLocNr(${i})">${x.nr?'لا مرور':'مرور'}</button><button class="btn sm alt" onclick="delLoc(${i})">✕</button></span>`).join('')}</details></div>`}
 /* ===== المرحلة 2 و3: النقل والترقيم ===== */
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return ymd(x)};
 function assetMove(id){const a=assets.find(x=>x.id===id);if(!a)return;closeEdit();

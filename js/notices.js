@@ -1,6 +1,6 @@
 /* الصيانة العلاجية (الإخطارات) */
 /* ---------- الصيانة العلاجية ---------- */
-const FLD=['date','time','dept','reporter','details','action','status','fixdate','rep','needbuy','notes','cls'];
+const FLD=['date','time','endtime','dept','floor','loc','reporter','details','action','status','fixdate','rep','needbuy','notes','cls','cause','prevent','tech','deptApprove','deptApproveDate','sentToVendor','vendorReturn','woNo','assignedAt','closedAt','closedBy','archived','attachments'];
 function vNotices(){
   let h=`<div class="card addf"><b>إخطار جديد</b><div class="row">
   <label>التاريخ<input type="date" id="f_date" value="${ymd(new Date())}"></label>
@@ -11,10 +11,13 @@ function vNotices(){
   <label>الحالة<select id="f_status"><option value="" selected>مفتوح</option>${ST.map(s=>`<option>${s}</option>`).join('')}</select></label>
   <label>ممثل الصيانة<input id="f_rep"></label>
   <label>يحتاج شراء؟<select id="f_needbuy"><option>لا</option><option>نعم</option></select></label>
+  <label>السبب الجذري<input id="f_cause" style="width:200px" placeholder="ليه حصل العطل؟"></label>
+  <label>الإجراء لمنع التكرار<input id="f_prevent" style="width:200px"></label>
+  <label>الفني المنفّذ<input id="f_tech" style="width:130px"></label>
   <label>الأولوية<select id="f_prio"><option value="">تلقائي</option>${PR.map(p=>`<option>${p}</option>`).join('')}</select></label>
   <label>التخصص<select id="f_trade"><option value="">تلقائي</option>${TRD.map(t=>`<option>${t}</option>`).join('')}</select></label><label style="flex:2 1 260px;position:relative">الأصل – اكتب كود أو نوع أو مكان<input id="f_asset" autocomplete="off" placeholder="مثال: WH-03 أو سخان 107" oninput="nAssetSuggest()" onfocus="nAssetSuggest()"><div id="as_sug" class="asug"></div></label><label>التكلفة (ج.م)<input id="f_cost" type="number" min="0"></label><label>العدد المتأثر (لو الأصل مجموعة)<input id="f_aff" type="number" min="1" style="width:110px"></label>
   <button class="btn" onclick="saveNotice()">حفظ</button></div></div>
-  <div class="card"><div class="row"><button class="btn" onclick="exportXlsx()">تصدير Excel</button>
+  <div class="card"><div class="row"><button class="btn" onclick="exportXlsx()">تصدير Excel</button><button class="btn alt" onclick="exportFaultRegister()">تصدير سجل الأعطال والإصلاحات (7.2)</button><button class="btn alt" onclick="archiveMonth()">أرشفة الشهر (JSON + طباعة)</button>
   <label class="btn alt" style="flex-direction:row">استيراد من ملف الإكسل<input type="file" accept=".xlsx" onchange="importXlsx(this.files[0])" hidden></label></div><div id="imsg" class="msg"></div></div>
   ${nFilterBar()}${ntBar()}<div class="card wrap"><table class="ntbl ${nAll?'':'compact'}"><tr>${['م','المرجع','التاريخ','الوقت','القسم','الدور','المكان','الأصل','المبلّغ','العطل','الإجراء','الحالة','تاريخ الإصلاح','ممثل الصيانة','شراء؟','ملاحظات','الأولوية','المهلة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>`;
   notices.slice().reverse().filter(nfOK).forEach(n=>{const si=slaInfo(n);
@@ -24,13 +27,13 @@ function vNotices(){
     <td><input type="date" value="${iso(n.fixdate)}" onchange="upd('${n.id}',{fixdate:this.value})"></td>
     <td><textarea rows="1" data-keep="1" oninput="fit(this)" onchange="upd('${n.id}',{rep:this.value})" style="min-width:110px">${esc(n.rep)}</textarea></td>
     <td><select onchange="upd('${n.id}',{needbuy:this.value})">${['','نعم','لا'].map(s=>`<option ${s===(n.needbuy||'')?'selected':''}>${s}</option>`).join('')}</select></td>
-    <td class="l">${esc(n.notes)}</td><td class="${prCls(si.pr)}">${si.pr}</td><td class="${si.cls}">${si.txt}</td><td><div style="display:flex;gap:4px;justify-content:center">${n.asset?'':`<button class="btn sm" onclick="nLink('${n.id}')">ربط أصل</button>`}<button class="btn sm alt" onclick="openEdit('notices','${n.id}')">تعديل</button><button class="btn sm alt" onclick="openNT('${n.id}')">طباعة</button><button class="btn sm alt" onclick="createJS('${n.id}')">JobSheet</button><button class="btn sm" style="background:#b42318" onclick="delItem('notices','${n.id}')">حذف</button></div></td></tr>`});
+    <td class="l">${esc(n.notes)}</td><td class="${prCls(si.pr)}">${si.pr}</td><td class="${si.cls}">${si.txt}</td><td>${n.woNo?esc(n.woNo):''}${n.archived?' 🔒':''}</td><td>${downtimeOf(n)||''}</td><td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${n.asset?'':`<button class="btn sm" onclick="nLink('${n.id}')">ربط أصل</button>`}<button class="btn sm alt" onclick="openEdit('notices','${n.id}')">تعديل</button><button class="btn sm alt" onclick="openNT('${n.id}')">طباعة</button><button class="btn sm alt" onclick="createJS('${n.id}')">JobSheet</button>${n.woNo?'':'<button class="btn sm alt" onclick="woAssign(\''+n.id+'\')">أمر عمل</button>'}${n.archived?'':'<button class="btn sm alt" onclick="closeArchive(\''+n.id+'\')">إغلاق وأرشفة</button>'}<button class="btn sm alt" onclick="attPick('${n.id}','notice')">📎</button><button class="btn sm" style="background:#b42318" onclick="delItem('notices','${n.id}')">حذف</button></div></td></tr>`});
   return h+'</table></div>';
 }
 const upd=(id,o)=>db.collection('notices').doc(id).update(o);
 function setStatus(id,s){const o={status:s};if(s==='تم الإصلاح')o.fixdate=ymd(new Date());upd(id,o)}
 async function saveNotice(){
-  const o={};['date','time','endtime','dept','floor','loc','reporter','details','action','status','rep','needbuy','prio'].forEach(k=>o[k]=$('#f_'+k).value);
+  const o={};['date','time','endtime','dept','floor','loc','reporter','details','action','status','rep','needbuy','prio','cause','prevent','tech'].forEach(k=>o[k]=$('#f_'+k).value);
   ['trade','asset','cost','aff'].forEach(k=>{const e=$('#f_'+k);if(e)o[k]=(k==='cost'||k==='aff')?(+e.value||0):e.value});
   if(o.asset){o.asset=o.asset.trim();const _a=assetByCode(o.asset);if(!_a&&!confirm('الكود «'+o.asset+'» غير موجود في سجل الأصول. تكمل التسجيل بدون ربط؟'))return;if(_a&&_a.stat==='مُكهّن'&&!confirm('الأصل «'+_a.code+'» مُكهّن (خارج الخدمة). تكمل؟'))return}
   if(!o.dept||!o.details){alert('اكتب القسم وتفاصيل العطل');return}
@@ -113,3 +116,63 @@ const nFloors=()=>[...new Set(locRows().map(r=>r.f))];
 const aFloor=a=>!a?'':(a.f||nFloors().find(f=>String(a.loc||'').startsWith(f))||'');
 const nFloor=n=>n.floor||(n.asset?aFloor(assetByCode(n.asset)):'');
 const nLoc=n=>n.loc||(n.asset?String((assetByCode(n.asset)||{}).loc||'').split(' – ').pop():'');
+
+/* ---------- توثيق الأعطال: زمن التوقف وأمر العمل الداخلي والإغلاق والأرشفة (P1-4 / P1-7) ---------- */
+function downtimeOf(n){
+  const d=iso(n.date),t=String(n.time||''),f=iso(n.fixdate),e=String(n.endtime||'');
+  if(!d||!f||!/^\d{2}:\d{2}/.test(t)||!/^\d{2}:\d{2}/.test(e))return '';
+  const a=new Date(d+'T'+t+':00'),b=new Date(f+'T'+e+':00');
+  if(isNaN(a)||isNaN(b)||b<a)return '';
+  return (Math.round((b-a)/36e5*10)/10).toString();
+}
+const nextWO=()=>{const m=Math.max(0,...notices.map(n=>num(n.woNo)));return 'أع-'+String(m+1).padStart(3,'0')};
+async function woAssign(id){
+  const n=notices.find(x=>x.id===id);if(!n)return;
+  const tech=prompt('اسم الفني المكلّف بأمر العمل '+nextWO(),n.tech||'');
+  if(tech===null)return;
+  const o={woNo:nextWO(),tech:String(tech||'').trim(),assignedAt:ymd(new Date())};
+  await upd(id,o);toast('تم إنشاء '+o.woNo+' وتكليف '+o.tech);render();
+}
+async function closeArchive(id){
+  const n=notices.find(x=>x.id===id);if(!n)return;
+  if(n.archived){toast('الإخطار مؤرشف بالفعل');return}
+  const cause=prompt('السبب الجذري (مطلوب للتوثيق الرسمي)',n.cause||'');
+  if(cause===null)return;
+  if(!String(cause).trim()){alert('السبب الجذري مطلوب — الإغلاق والأرشفة بيسجلوا سبب العطل والإجراء المتبع.');return}
+  const prevent=prompt('الإجراء المتخذ لمنع التكرار',n.prevent||'');
+  if(prevent===null)return;
+  if(!String(prevent).trim()){alert('الإجراء لمنع التكرار مطلوب');return}
+  const o={status:'تم الإصلاح',fixdate:n.fixdate||ymd(new Date()),cause:String(cause).trim(),prevent:String(prevent).trim(),
+    deptApprove:n.deptApprove||'بانتظار الاعتماد',deptApproveDate:n.deptApproveDate||'',
+    closedAt:new Date().toISOString(),closedBy:window.USER_EMAIL||'',archived:true,archivedAt:new Date().toISOString()};
+  await upd(id,o);toast('تم الإغلاق والأرشفة 🔒');render();
+}
+/* سجل الأعطال والإصلاحات بالشكل الرسمي (مرفق 7.2) */
+function exportFaultRegister(){
+  const head=['م','المرجع','التاريخ','القسم','المكان','الأصل','وصف العطل','السبب الجذري','الإجراء','الفني','قطع الغيار','الشركة','تاريخ الإغلاق','الحالة','الاعتماد'];
+  const rows=notices.slice().sort((a,b)=>a.n-b.n).map(n=>{
+    const parts=purchases.filter(p=>p.ref===n.ref).map(p=>p.item+(p.qty?' × '+p.qty:'')).join('، ');
+    const js=jobsheets.filter(j=>String(j.refs||'').includes(n.ref)).map(j=>j.contractor).filter(Boolean);
+    return [n.n,n.ref,toD(n.date),n.dept||'',[nFloor(n),nLoc(n)].filter(Boolean).join(' – '),n.asset||'',n.details||'',n.cause||'',n.action||n.prevent||'',n.tech||n.rep||'',parts,js.join('، '),n.fixdate?toD(n.fixdate):'',n.status||'مفتوح',n.deptApprove?n.deptApprove+(n.deptApproveDate?' ('+toD(n.deptApproveDate)+')':''):''];
+  });
+  const ws=XLSX.utils.aoa_to_sheet([['سجل الأعطال والإصلاحات – مستشفى الابتسامة – قسم الصيانة'],[],head,...rows],{cellDates:true});
+  ws['!cols']=[5,11,12,22,26,12,40,30,30,14,26,16,12,14,18].map(w=>({wch:w}));ws['!views']=[{RTL:true}];
+  const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'سجل الأعطال والإصلاحات');
+  dl('سجل_الأعطال_والإصلاحات_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx',cellDates:true}));
+}
+/* أرشفة الشهر: ملف JSON ثابت + كشف للطباعة */
+function archiveMonth(){
+  const m=prompt('أرشفة أنه شهر؟ (بالشكل 2026-12)',ymd(new Date()).slice(0,7));if(!m)return;
+  const list=notices.filter(n=>String(iso(n.date)).slice(0,7)===m);
+  if(!list.length){alert('مفيش إخطارات في الشهر ده');return}
+  const data={app:'maintenance',type:'faultArchive',month:m,at:new Date().toISOString(),by:window.USER_EMAIL||'',count:list.length,
+    items:list.map(n=>({ref:n.ref,date:iso(n.date),dept:n.dept,loc:nLoc(n),asset:n.asset,details:n.details,cause:n.cause||'',action:n.action||'',prevent:n.prevent||'',tech:n.tech||n.rep||'',status:n.status||'',fixdate:n.fixdate?iso(n.fixdate):'',downtime:downtimeOf(n),approve:n.deptApprove||'',closedAt:n.closedAt||''}))};
+  dl('أرشيف_الأعطال_'+m+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+  const old=document.getElementById('prv');if(old)old.remove();
+  const o=document.createElement('div');o.id='prv';
+  o.innerHTML=`<div class="prtools"><b>أرشيف أعطال ${esc(m)} (${list.length})</b><div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div id="prpages"><div class="prpage rtl"><div class="t" style="text-align:center">سجل الأعطال والإصلاحات – ${esc(m)}</div><div class="g" style="text-align:center">مستشفى الابتسامة – قسم الصيانة – ${list.length} إخطار</div>
+  <table style="margin-top:6px"><tr><th>م</th><th>المرجع</th><th>التاريخ</th><th>القسم</th><th>العطل</th><th>السبب</th><th>الإجراء</th><th>الإغلاق</th></tr>
+  ${list.sort((a,b)=>a.n-b.n).map(n=>`<tr><td>${n.n}</td><td>${esc(n.ref)}</td><td>${fd(n.date)}</td><td>${esc(n.dept||'')}</td><td class="l">${esc(n.details||'')}</td><td class="l">${esc(n.cause||'')}</td><td class="l">${esc(n.action||n.prevent||'')}</td><td>${n.fixdate?fd(n.fixdate):''}</td></tr>`).join('')}</table></div></div>`;
+  document.body.appendChild(o);
+}

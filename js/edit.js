@@ -1,11 +1,15 @@
 /* تعديل / حذف */
 /* ---------- تعديل / حذف ---------- */
 let EM=null;
-const NF=()=>[['date','التاريخ','date'],['time','وقت البدء (اكتشاف العطل)','time'],['endtime','وقت الانتهاء','time'],['dept','القسم','text'],['floor','الدور','select',['',...nFloors()]],['loc','المكان','text'],['reporter','مسؤول الإخطار','text'],['details','تفاصيل العطل','area'],['action','الإجراء المتخذ','area'],['status','الحالة (فارغ = مفتوح)','select',['',...ST]],['fixdate','تاريخ الإصلاح','date'],['rep','ممثل الصيانة','text'],['needbuy','يحتاج شراء؟','select',['','نعم','لا']],['prio','الأولوية (فارغ = تلقائي)','select',['',...PR]],['trade','التخصص','select',['',...TRD]],['asset','الأصل (الكود)','text'],['aff','العدد المتأثر (لو الأصل مجموعة)','number'],['cost','تكلفة الإصلاح / الخدمة (ج.م)','number'],['notes','ملاحظات','area'],['cls','التصنيف','text']];
+const NF=()=>[['date','التاريخ','date'],['time','وقت البدء (اكتشاف العطل)','time'],['endtime','وقت الانتهاء','time'],['dept','القسم','text'],['floor','الدور','select',['',...nFloors()]],['loc','المكان','text'],['reporter','مسؤول الإخطار','text'],['details','تفاصيل العطل','area'],['action','الإجراء المتخذ','area'],['status','الحالة (فارغ = مفتوح)','select',['',...ST]],['fixdate','تاريخ الإصلاح','date'],['rep','ممثل الصيانة','text'],['needbuy','يحتاج شراء؟','select',['','نعم','لا']],['prio','الأولوية (فارغ = تلقائي)','select',['',...PR]],['trade','التخصص','select',['',...TRD]],['asset','الأصل (الكود)','text'],['aff','العدد المتأثر (لو الأصل مجموعة)','number'],['cost','تكلفة الإصلاح / الخدمة (ج.م)','number'],['notes','ملاحظات','area'],['cls','التصنيف','text'],
+['cause','السبب الجذري','area'],['prevent','الإجراء لمنع التكرار','area'],['tech','الفني المنفّذ','text'],
+['woNo','رقم أمر العمل الداخلي','text'],['assignedAt','تاريخ التكليف','date'],
+['deptApprove','اعتماد مسئول القسم','select',['','بانتظار الاعتماد','معتمد','مرفوض']],['deptApproveDate','تاريخ الاعتماد','date'],
+['sentToVendor','تاريخ الإرسال للشركة','date'],['vendorReturn','تاريخ الاستلام من الشركة','date'],['closedAt','تاريخ الإغلاق','date']];
 function openEdit(kind,id){
   const isN=kind==='notices',row=({notices,purchases,assets,stock,jobsheets}[kind]).find(x=>x.id===id);if(!row)return;
   const F=isN?NF():kind==='assets'?AF():kind==='stock'?SF():kind==='jobsheets'?JF():[['ref','الإخطار','select',['',...notices.slice().sort((a,b)=>a.n-b.n).map(n=>n.ref)]],['rdate','تاريخ الطلب','date'],['item','الصنف','text'],['code','كود الصنف','text'],['qty','الكمية','number'],['price','سعر الشراء الفعلي للوحدة (ج.م) – يُسجل بعد الشراء','number'],['spec','مواصفات إضافية','area'],['appr','الموافقة','select',APR],['status','الحالة','select',PST],['ddate','تاريخ التوريد','date'],['idate','تاريخ التركيب','date'],['notes','ملاحظات','area']];
-  EM={kind,id,F};closeEdit();
+  EM={kind,id,F,row};closeEdit();
   const d=document.createElement('div');d.id='md';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
   const fld=([k,l,t,o])=>{const v=t==='date'?iso(row[k]):row[k];
     return `<label>${l}${t==='area'?`<textarea id="e_${k}" rows="2" style="min-width:0">${esc(v)}</textarea>`:t==='select'?`<select id="e_${k}">${o.map(x=>`<option value="${esc(x)}" ${x===(row[k]||'')?'selected':''}>${esc(x)}</option>`).join('')}</select>`:`<input id="e_${k}" type="${t}" value="${esc(v)}">`}</label>`};
@@ -14,9 +18,17 @@ function openEdit(kind,id){
 }
 function closeEdit(){const m=document.getElementById('md');if(m)m.remove()}
 async function saveEdit(){
-  const {kind,id,F}=EM,o={};
+  const {kind,id,F,row}=EM,o={};
   F.forEach(([k,l,t])=>{let v=document.getElementById('e_'+k).value;if(t==='number')v=+v||0;o[k]=v});
   if(kind==='notices'&&o.status==='تم الإصلاح'&&!o.fixdate)o.fixdate=ymd(new Date());
+  /* الإخطار المؤرشف مايتعدلش إلا بسبب مسجل (الدليل ص11) */
+  if(kind==='notices'&&row&&row.archived){
+    const why=prompt('الإخطار ده مغلق ومؤرشف. لو لازم تعدّل، اكتب السبب (هيتسجل في سجل التعديلات):','');
+    if(why===null)return;
+    if(!String(why).trim()){alert('مش هينفع تعديل إخطار مؤرشف من غير سبب');return}
+    const ida='a'+Date.now()+Math.random().toString(36).slice(2,6);
+    await db.collection('auditLog').doc(ida).set({at:new Date().toISOString(),by:window.USER_EMAIL||'',col:'notices',id,label:(row.ref||'')+' '+(row.dept||''),action:'تعديل بعد الأرشفة',ch:{'السبب':['',String(why)]}});
+  }
   if(kind==='purchases'&&o.status==='تم التركيب'){if(!o.idate)o.idate=ymd(new Date());if(!o.ddate)o.ddate=o.idate}
   await db.collection(kind).doc(id).update(o);
   if(kind==='purchases'){const p=purchases.find(x=>x.id===id);if(p)Object.assign(p,o);if(o.status==='تم التركيب')await checkAutoClose(o.ref)}

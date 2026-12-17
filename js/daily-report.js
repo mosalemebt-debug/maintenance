@@ -50,6 +50,6 @@ function vDaily(){
   <div class="msg">${day} ${dFmt(today)}</div>
   <div class="grid" style="margin:8px 0">${dk('open','',open.length,'إخطارات لم يتم إصلاحها')}${dk('new','',nNew,'إخطارات جديدة اليوم')}${dk('closed','',nCl,'تم إصلاحها اليوم')}${dk('notPlaced','',notPlaced,'أصناف لم يتم عمل طلب لها')}${dk('ordered','',ordered,'تم طلبها ولم تُورَّد')}${dk('delivered','',delivered,'تم توريدها ولم تُركَّب')}${dk('overdue',overdue?'s-bad':'',overdue,'متأخرة عن مهلتها')}${dk('crit',critOpen?'s-bad':'',critOpen,'أعطال حرجة مفتوحة')}${dk('aBroken',aBroken?'s-warn':'',aBroken,'أصول معطلة الآن')}</div>
   <div style="margin:6px 0"><b>الإخطارات المفتوحة حسب الحالة:</b> ${chips}</div>
-  <div style="margin:6px 0"><b>مرور اليوم:</b> ${r?(badList.length?'محفوظ – أعطال: '+esc(badList.join('، ')):'محفوظ – لا توجد أعطال')+(r.sup?' · المشرف: '+esc(r.sup):''):'لم يُحفظ بعد'}</div>
+  <div style="margin:6px 0"><b>مرور اليوم:</b> ${r?(()=>{const s2=roundStatus(today,r);return '<span class="'+s2.cls+'" style="padding:2px 8px;border-radius:6px">'+esc(s2.txt)+'</span>'+(s2.blank?' – '+s2.blank+' خانة لم تُفحص':'')+(badList.length?' – أعطال: '+esc(badList.join('، ')):' – لا توجد أعطال')+(r.sup?' · المشرف: '+esc(r.sup):'')})():'لم يُحفظ بعد'}</div>
   ${body}</div>`;
 }
