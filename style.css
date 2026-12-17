@@ -32,6 +32,7 @@ th{white-space:nowrap}
 textarea{resize:none;overflow:hidden;width:100%;min-width:150px;line-height:1.5;display:block}
 th{background:var(--pri);color:#fff;position:sticky;top:0}
 td.l{text-align:right;white-space:normal;min-width:140px}
+.s-non{background:#e9edf2;color:#5b6b7c}
 .s-ok{background:var(--ok)}.s-warn{background:var(--warn)}.s-bad{background:var(--bad)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .k{border:1px solid var(--bd);border-radius:10px;padding:10px;text-align:center}.k b{display:block;font-size:24px}
