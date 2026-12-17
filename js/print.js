@@ -52,9 +52,10 @@ function ntPage2(n){
   return `<div class="prpage rtl nt2">
   <div class="h2"><div><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</div><div class="h2t"><b>إخطار صيانة</b><br>Maintenance Notice</div><div class="h2n">رقم الإخطار<br><b>${v(n.ref)}</b></div></div>
   <div class="k2">${[['التاريخ',fd(n.date)],['وقت البدء',n.time],['الأولوية',si.pr],['الحالة',st]].map(x=>`<div><span>${x[0]}</span><b>${v(x[1])}</b></div>`).join('')}</div>
-  ${sec('بيانات البلاغ',pairs([['القسم',n.dept,'الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – ')],['مسؤول الإخطار',n.reporter,'التخصص',tradeOf(n)],['الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '),'العدد المتأثر',n.aff||''],['التصنيف الأصلي',n.cls,'يحتاج شراء؟',n.needbuy],['المهلة المستهدفة',SLA_H[si.pr]+' ساعة','موقف المهلة',si.txt]]))}
+  ${sec('بيانات البلاغ',pairs([['القسم',n.dept,'الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – ')],['مسؤول الإخطار',n.reporter,'التخصص',tradeOf(n)],['الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '),'العدد المتأثر',n.aff||''],['التصنيف الأصلي',n.cls,'يحتاج شراء؟',n.needbuy],['المهلة المستهدفة',SLA_H[si.pr]+' ساعة','موقف المهلة',si.txt],['أمر العمل الداخلي',n.woNo||'','زمن التوقف (ساعة)',downtimeOf(n)]]))}
   ${sec('وصف العطل',area('',n.details,70))}
-  ${sec('أعمال الصيانة',area('الإجراء المتخذ',n.action,70)+pairs([['ممثل الصيانة',n.rep,'تاريخ الإصلاح',fd(n.fixdate)],['وقت الانتهاء',n.endtime,'التكلفة (ج.م)',cost?money(cost):'']]))}
+  ${sec('أعمال الصيانة',area('الإجراء المتخذ',n.action,70)+pairs([['ممثل الصيانة',n.rep,'تاريخ الإصلاح',fd(n.fixdate)],['وقت الانتهاء',n.endtime,'التكلفة (ج.م)',cost?money(cost):''],['الفني المنفّذ',n.tech||'','اعتماد مسئول القسم',(n.deptApprove||'')+(n.deptApproveDate?' – '+fd(n.deptApproveDate):'')]]))}
+  ${sec('السبب الجذري ومنع التكرار',area('السبب الجذري',n.cause,40)+area('الإجراء لمنع التكرار',n.prevent,40))}
   ${its.length?sec('القطع والمشتريات',`<table class="f2 c"><tr><th>الصنف</th><th>الكمية</th><th>حالة الشراء</th><th>تاريخ الطلب</th><th>تاريخ التوريد</th></tr>${its.map(p=>`<tr><td>${v(p.item)}${p.spec?' – '+v(p.spec):''}</td><td>${v(p.qty)}</td><td>${v(p.status)}</td><td>${fd(p.rdate)}</td><td>${fd(p.ddate)}</td></tr>`).join('')}</table>`):''}
   ${sec('ملاحظات',area('',n.notes,40))}
   ${sec('التوقيعات',`<table class="f2 c g2"><tr><th>مسؤول الإخطار</th><th>ممثل الصيانة</th><th>مدير الصيانة</th><th>استلام القسم بعد الإصلاح</th></tr><tr>${'<td></td>'.repeat(4)}</tr></table>`)}

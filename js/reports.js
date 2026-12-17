@@ -90,6 +90,11 @@ function vReports(){
   <h4>أعطال متكررة (نفس المكان والتخصص أكثر من مرة)</h4>${tbl(['المكان – التخصص','مرات التكرار'],d.rec)}
   <h4>أقدم الأعطال المفتوحة</h4>${tbl(['القسم','العطل','الحالة','العمر (يوم)'],d.open.map(n=>[n.dept,n.details,n.status,n.age]))}
   <h4>طلبات الشراء</h4>${tbl(['البند','العدد'],[['طُلبت في الفترة',d.pa],['تم توريدها',d.pd],['تم تركيبها',d.pi],['غير مكتملة حالياً',d.pp]])}`;
+  const rsRows=Object.entries(rounds).filter(([d])=>d>=cur.from&&d<=cur.to).sort((a,b)=>a[0].localeCompare(b[0])).map(([d,r])=>{
+    const st=roundStatus(d,r),tm=v=>v?new Date(v).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+    return [dFmt(d),r.sup||'',st.txt,String(st.blank||0),tm(r.startedAt),tm(r.finishedAt),r.device||''];
+  });
+  h+=`<h4>حالة المرور اليومي (إثبات الفحص)</h4>${tbl(['التاريخ','المشرف','الحالة','خانات لم تُفحص','البداية','النهاية','الجهاز'],rsRows)}`;
   if(repType==='m'||(repType==='c'&&Math.round((new Date(cur.to)-new Date(cur.from))/864e5)>7)){
     const rows=[];let x=new Date(cur.from+'T12:00:00');
     while(ymd(x)<=cur.to){const e=new Date(x);e.setDate(e.getDate()+((5-e.getDay()+7)%7));const end=ymd(e)>cur.to?cur.to:ymd(e);const w=repData(ymd(x),end);rows.push([dFmt(ymd(x))+' → '+dFmt(end),w.nNew.length,w.nClosed.length,w.bad]);x=new Date(e);x.setDate(x.getDate()+1)}
