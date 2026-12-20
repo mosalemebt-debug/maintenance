@@ -180,3 +180,15 @@ body.ro main .wrap input:not([type=checkbox]),body.ro main .wrap select,body.ro 
 .nt2 table.c td,.nt2 table.c th{text-align:center;width:auto}
 .nt2 table.g2 th{width:25%}.nt2 table.g2 td{height:60px}
 .nt2 .a2{border:1px solid #9aa9b8;padding:6px 10px;font-weight:700;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.pchip{display:inline-block;color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-inline-end:6px}
+.psys{border-top:1px solid var(--bd);margin-top:8px;padding-top:8px}
+.psysn{font-weight:700;margin-bottom:4px}
+.prow{margin:4px 0}
+.pul{margin:2px 16px 2px 0;padding:0}
+.pul li{margin:2px 0;line-height:1.5}
+.psec{margin:3px 0;line-height:1.55}
+.pnum{color:#666;font-size:12px}
+.ptb table{width:100%;border-collapse:collapse;margin:6px 0}
+.ptb td{border:1px solid var(--bd);padding:4px 6px;font-size:12px;vertical-align:top}
+mark{background:#ffe58a;padding:0 1px}
+.pgrp{display:block;margin-bottom:4px;color:#1b4f9c}
