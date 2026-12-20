@@ -98,6 +98,10 @@ function pmCss(){
   table.ebt-t th.mxh{font-size:8.5px;padding:2px 1px;text-align:center;vertical-align:middle}
   table.ebt-t td.mxi{text-align:right;font-size:8px;line-height:1.3;padding:0 3px;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
   table.ebt-t td.mxb{height:auto;min-height:0;padding:0;font-size:9px;line-height:1}
+  table.ebt-t tr.mxfr td.mxf{background:#e8eef5;font-weight:700;font-size:8px;padding:0 4px;text-align:right;height:11px;line-height:1.1}
+  table.ebt-t tr.mxr td{height:10px;padding:0 2px;line-height:1.05}
+  table.ebt-t tr.mxr td.mxi{font-size:8px}
+  table.ebt-t tr.mxr td.mxb{font-size:7px;line-height:10px;vertical-align:middle}
   table.ebt-t td.pbox{height:24px;min-height:24px}
   .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
@@ -211,10 +215,11 @@ function pmFormRuns(f,m,y){
           .sort((a,b)=>String(a.doneAt||'').localeCompare(String(b.doneAt||'')));
 }
 const pmfWeek=ds=>Math.min(5,Math.ceil((+String(ds).slice(8,10))/7));
-function pmfHead(f,m,y,extra){
+function pmfHead(f,m,y,extra,yearText){
   const strip=`<div class="ebt-strip"><img src="icon-192.png" alt=""><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>`;
   const t=[];
-  (f.title||[]).forEach(x=>{const s=esc(String(x||'').trim());if(s&&t.indexOf(s)<0)t.push(s)});
+  const yr=String(yearText==null?'':yearText).trim();
+  (f.title||[]).forEach(x=>{let v=String(x||'').trim();if(yr&&/\.{3,}/.test(v))v=v.replace(/\.{3,}/,' '+yr);const s=esc(v);if(s&&t.indexOf(s)<0)t.push(s)});
   const lines=t.slice(0,3).map((x,i)=>`<div class="ebt-cardt"><div class="l${i+1}">${x}</div></div>`).join('');
   return strip+lines+(extra||'');
 }
@@ -241,7 +246,7 @@ function pmfTech(f){
 }
 const MX_MONTHS=['يناير','فبراير','مارس','ابرايل','مايو','يونيه','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 /* النموذج اليومي: صفوف = أيام الشهر، أعمدة = بنود الفحص (زي الورقة المعتمدة) */
-function pmfDaily(f,m,y,runs){
+function pmfDaily(f,m,y,runs,yearText){
   const days=new Date(y,m,0).getDate(),items=(f.items||[]).slice();
   const fs=items.length>=6?10:items.length>=5?10.5:11.5;
   const byDay={};runs.forEach(r=>{const d=+String(r.doneAt||'').slice(8,10);if(d)(byDay[d]=byDay[d]||[]).push(r)});
@@ -256,17 +261,18 @@ function pmfDaily(f,m,y,runs){
       const isNotes=/ملاحظ/.test(l);
       return `<td class="box">${(!isNotes&&rr.length)?'✓':''}</td>`;
     }).join('');
-    return `<tr style="height:${rh}px"><td class="dnum">${d}</td><td class="dt">20&nbsp;/&nbsp;&nbsp;/</td>${cells}</tr>`;
+    const ds=String(d).padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+y;
+    return `<tr style="height:${rh}px"><td class="dnum">${d}</td><td class="dt">${ds}</td>${cells}</tr>`;
   }).join('');
   const w=((100-4-12)/Math.max(1,items.length)).toFixed(2);
   const head=`<tr><th style="width:4%">م</th><th style="width:12%">الايام</th>${items.map(l=>`<th class="ih" style="width:${w}%;font-size:${fs}px">${esc(l)}</th>`).join('')}</tr>`;
-  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
+  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     <div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>
     ${pmfFoot(f)}</div></div>`;
 }
 /* الأسبوعي/الشهري/السنوي: صفوف = بنود، أعمدة = أسابيع أو شهور (زي الورقة المعتمدة) */
-function pmfPeriods(f,m,y,runs){
+function pmfPeriods(f,m,y,runs,yearText){
   const weekly=f.layout==='weekly';
   const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:MONTH_AR.slice();
   const items=(f.items||[]).slice();
@@ -274,50 +280,57 @@ function pmfPeriods(f,m,y,runs){
   const pw=Math.max(4,Math.round((100-3-25)/cols.length));
   const per=Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
   const sr=Math.max(20,Math.round(per/3));
-  const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${weekly?'الشهر: .............':'الشهر'}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
+  const dim=new Date(y,m,0).getDate(),pad2=v=>String(v).padStart(2,'0');
+  const rng=j=>{const a=j*7+1,b=Math.min(dim,(j+1)*7);return a>dim?'':pad2(a)+'/'+pad2(m)+' – '+pad2(b)+'/'+pad2(m)};
+  const corner=weekly?('الشهر: '+MONTH_AR[m-1]+' '+y):('الشهر<br><span style="font-size:8px;font-weight:400">'+y+'</span>');
+  const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${corner}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
   const body=items.map((l,i)=>{
-    const dates=cols.map(()=>`<td class="box pbox">&nbsp;/&nbsp;&nbsp;/</td>`).join('');
+    const dates=cols.map((c,j)=>`<td class="box pbox">${weekly?esc(rng(j)):'&nbsp;'}</td>`).join('');
     const sigs=cols.map((c,j)=>`<td class="box pbox">${hitOf(j).length?'✓':''}</td>`).join('');
     const notes=cols.map(()=>'<td class="pbox">&nbsp;</td>').join('');
     return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
-  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
+  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     <div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>
     ${pmfFoot(f)}</div></div>`;
 }
 /* مصفوفة الخطة/المتابعة: صفوف = أماكن، أعمدة = 12 شهر (زي الورقة المعتمدة) */
-function pmfMatrix(f,m,y,runs){
+function pmfMatrix(f,m,y,runs,yearText){
   const plan=f.group!=='متابعة';
   const mark=plan?'●':'○';
   const rows=(f.rows||[]).slice();
-  const body=rows.map(r=>`<tr><td class="mxi">${esc(r)}</td>${MX_MONTHS.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`).join('');
+  const body=rows.map(r=>{
+    if(r&&typeof r==='object'&&r.h)return `<tr class="mxfr"><td class="mxf" colspan="13">${esc(r.h)}</td></tr>`;
+    return `<tr class="mxr"><td class="mxi">${esc(r)}</td>${MX_MONTHS.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`;
+  }).join('');
   const head=`<tr><th class="mxh" style="width:27%">المكان</th>${MX_MONTHS.map(c=>`<th class="mxh">${esc(c)}</th>`).join('')}</tr>`;
-  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
+  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     ${pmfNotes(f)}${pmfMgr()}
     ${pmfFoot(f)}</div></div>`;
 }
-function pmfSheet(f,m,y){
+function pmfSheet(f,m,y,yearText){
   pmCss();
   const runs=pmFormRuns(f,m,y);
-  if(f.layout==='daily')return pmfDaily(f,m,y,runs);
-  if(f.layout==='matrix')return pmfMatrix(f,m,y,runs);
-  return pmfPeriods(f,m,y,runs);
+  if(f.layout==='daily')return pmfDaily(f,m,y,runs,yearText);
+  if(f.layout==='matrix')return pmfMatrix(f,m,y,runs,yearText);
+  return pmfPeriods(f,m,y,runs,yearText);
 }
 function pmfPreview(id,mm,yy){
   const f=pmFormById(id);if(!f)return;
   const now=new Date();
-  const m=+mm||(now.getMonth()+1),y=+yy||now.getFullYear();
+  const ytxt=String(yy==null?'':yy).trim();
+  const m=+mm||(now.getMonth()+1),y=+ytxt||now.getFullYear();
   const old=document.getElementById('prv');if(old)old.remove();
   const land=f.layout!=='daily';
   const runs=pmFormRuns(f,m,y);
   const o=document.createElement('div');o.id='prv';
-  o.innerHTML=`<div class="prtools"><b>${esc(f.name)}</b><div class="msg">${esc(f.unit||'')} · ${esc(f.cad||'')} · ${/999/.test(String(f.code||''))?'بدون كود رسمي':esc(f.code)} · شهر ${m}/${y} · تنفيذات مسجلة: ${runs.length}</div>
+  o.innerHTML=`<div class="prtools"><b>${esc(f.name)}</b><div class="msg">${esc(f.unit||'')} · ${esc(f.cad||'')} · ${/999/.test(String(f.code||''))?'بدون كود رسمي':esc(f.code)} · ${f.layout==='matrix'?('السنة: '+(ytxt||'فاضية')):('شهر '+m+'/'+y)} · تنفيذات مسجلة: ${runs.length}</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrint(${land?1:0})">طباعة</button><button class="btn alt" onclick="pmPrintPdf()">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
-  <div id="prpages">${pmfSheet(f,m,y)}</div>`;
+  <div id="prpages">${pmfSheet(f,m,y,ytxt)}</div>`;
   document.body.appendChild(o);
 }
 function vPMForms(){
@@ -329,7 +342,7 @@ function vPMForms(){
     if(!list.length)return '';
     return `<optgroup label="${g}">${list.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</optgroup>`;
   }).join('');
-  return `<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج والشهر — المعاينة بتطلع بشكل النموذج المعتمد ومليانة باللي اتنفذ فعلاً من سجل الخطة الوقائية (الأيام/الأسابيع/الشهور + اسم المنفّذ)، والتوقيع فاضي للطباعة الورقية.</div>
+  return `<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج والشهر — المعاينة بتطلع بشكل النموذج المعتمد ومليانة باللي اتنفذ فعلاً من سجل الخطة الوقائية (الأيام/الأسابيع/الشهور + اسم المنفّذ)، والتوقيع فاضي للطباعة الورقية.<br>في نماذج خطة/متابعة الصيانة: السنة اللي تكتبها في خانة السنة بتظهر في عنوان النموذج؛ لو سيبتها فاضية تطلع نقط فاضية.</div>
   <div class="grid" style="margin-top:8px">
     <label>النموذج<select id="pmf_f">${opts}</select></label>
     <label>الشهر<input id="pmf_m" type="number" min="1" max="12" value="${now.getMonth()+1}"></label>
