@@ -163,7 +163,7 @@ function pmSheet(t){
     </thead>
     <tbody>${body}</tbody>
   </table>`;
-  const strip=`<div class="ebt-strip" style="${t.freq==='يومي'?'':'text-align:center'}"><img src="icon-192.png" alt=""><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>`;
+  const strip=`<div class="ebt-strip" style="${t.freq==='يومي'?'':'text-align:center'}"><img src="logo.png" alt=""><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>`;
   const sigRow='';
   const techSig=`<div class="ebt-tech"><b>${esc(ebtTrade(t.system))}</b><table><tr><td>التوقيع/</td><td>التاريخ/</td></tr></table></div>`;
   const notes=`<div class="ebt-notes"><span>توضع علامة (√) في خانة الملاحظات في حالة تم التنفيذ</span><span>توضع علامة (×) في حالة عدم التنفيذ</span></div>`;
@@ -219,7 +219,7 @@ function pmFormRuns(f,m,y){
 }
 const pmfWeek=ds=>Math.min(5,Math.ceil((+String(ds).slice(8,10))/7));
 function pmfHead(f,m,y,extra,yearText){
-  const strip=`<div class="ebt-strip"><img src="icon-192.png" alt=""><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>`;
+  const strip=`<div class="ebt-strip"><img src="logo.png" alt=""><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>`;
   const t=[];
   const yr=String(yearText==null?'':yearText).trim();
   (f.title||[]).forEach(x=>{let v=String(x||'').trim();if(yr&&/\.{3,}/.test(v))v=v.replace(/\.{3,}/,' '+yr);const s=esc(v);if(s&&t.indexOf(s)<0)t.push(s)});

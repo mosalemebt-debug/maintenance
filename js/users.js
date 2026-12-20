@@ -14,6 +14,7 @@ const PAGES=[
   ['acassets','أصول التكييف',['assets'],['assets']],
   ['stock','المخزن',['stock','purchases','assets'],['stock','purchases','settings']],
   ['reports','التقارير',['notices','purchases','rounds','jobsheets','assets'],[]],
+  ['pmplan','خطة المرافق',[],[]],
   ['pm','الخطة الوقائية',['tasks','taskRuns','readings','assets','notices','gasLog'],['tasks','taskRuns','readings','gasLog']],
   ['vendors','الشركات والعقود',['vendors','jobsheets','tasks','purchases'],['vendors']],
   ['emerg','بطاقات الطوارئ',['assets','notices','tasks','vendors'],[]],
