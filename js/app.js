@@ -29,7 +29,7 @@ async function init(){
   sub('gasLog',s=>{gasLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('kpiSnap',s=>{kpiSnap=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.m||'').localeCompare(String(a.m||'')));renderSoon()});
 }
-const NAVG=[['الرئيسية',[['daily','المتابعة اليومية'],['att','الحضور والانصراف']]],['التشغيل',[['round','المرور اليومي'],['notices','الصيانة العلاجية'],['pm','الخطة الوقائية'],['jobsheets','JobSheet'],['emerg','بطاقات الطوارئ']]],['الأصول والمشتريات',[['purch','طلبات الشراء'],['adash','لوحة الأصول'],['assets','سجل الأصول'],['acassets','أصول التكييف'],['stock','المخزن'],['vendors','الشركات والعقود']]],['التقارير',[['reports','التقارير'],['kpi','مؤشرات الأداء الشهرية']]],['النظام',[['audit','سجل التعديلات'],['pdocs','إصدارات الخطة'],['backup','نسخ احتياطي'],['users','المستخدمين']]]];
+const NAVG=[['الرئيسية',[['daily','المتابعة اليومية'],['att','الحضور والانصراف']]],['التشغيل',[['round','المرور اليومي'],['notices','الصيانة العلاجية'],['pm','الخطة الوقائية'],['pmplan','خطة المرافق'],['jobsheets','JobSheet'],['emerg','بطاقات الطوارئ']]],['الأصول والمشتريات',[['purch','طلبات الشراء'],['adash','لوحة الأصول'],['assets','سجل الأصول'],['acassets','أصول التكييف'],['stock','المخزن'],['vendors','الشركات والعقود']]],['التقارير',[['reports','التقارير'],['kpi','مؤشرات الأداء الشهرية']]],['النظام',[['audit','سجل التعديلات'],['pdocs','إصدارات الخطة'],['backup','نسخ احتياطي'],['users','المستخدمين']]]];
 const lastTab={};
 function badges(){
   const o={};try{o.pm=typeof pmBadge==='function'?pmBadge():0;o.notices=notices.filter(n=>n.status!=='تم الإصلاح').length;o.stock=stock.filter(x=>+x.qty<=+x.min).length;o.purch=purchases.filter(p=>p.status!=='تم التركيب').length;o.jobsheets=jobsheets.filter(j=>['صادر','قيد التنفيذ'].includes(j.status)).length}catch(e){}
@@ -39,7 +39,7 @@ function nav(){
   const hd=document.getElementById('hdate');if(hd)hd.textContent=DAYS[new Date().getDay()]+' '+dFmt(ymd(new Date()));
   if(window.ROLE==='entry'){$('#nav').innerHTML='<div class="nt">'+[['e_round','مرور يومي'],['e_notice','إخطار جديد'],['e_purch','طلب شراء']].map(([k,v])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';nav();render();window.scrollTo(0,0)">${v}</button>`).join('')+'</div>';return}
   const bd=badges();const bg=n=>n?`<span class="bg">${n}</span>`:'';
-  const MAIN0=['daily','att','round','notices','purch','assets','stock'],MAIN=MAIN0.filter(canView),NM={};
+  const MAIN0=['daily','att','round','notices','purch','assets','stock','pmplan'],MAIN=MAIN0.filter(canView),NM={};
   NAVG.forEach(([g,l])=>l.forEach(([k,v])=>NM[k]=v));
   const more=Object.keys(NM).filter(k=>!MAIN0.includes(k)&&canView(k));
   $('#nav').innerHTML=`<div class="nt">${MAIN.map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${NM[k]}${bg(bd[k])}</button>`).join('')}<select class="${more.includes(tab)?'on':''}" onchange="if(this.value)go(this.value)"><option value="">المزيد ▾</option>${more.map(k=>`<option value="${k}" ${tab===k?'selected':''}>${NM[k]}${bd[k]?' ('+bd[k]+')':''}</option>`).join('')}</select></div>`;
@@ -77,6 +77,7 @@ function render(){
   const wy=window.scrollY,ws=[...document.querySelectorAll('.wrap:not(#rep)')].map(w=>[w.scrollTop,w.scrollLeft]);
   const VW={round:vRound,notices:vNotices,purch:vPurch,reports:vReports,daily:vDaily,att:vAtt,backup:vBackup,audit:vAudit,adash:vADash,assets:vAssets,acassets:vACAssets,stock:vStock,jobsheets:vJobs,e_round:vERound,e_notice:vENotice,e_purch:vEPurch,users:vUsers,noaccess:vNoAccess};
   if(typeof pmViews==='function')Object.assign(VW,pmViews());
+  if(typeof vPMPlan==='function')VW.pmplan=vPMPlan;
   $('#main').innerHTML=VW[tab]();
   document.querySelectorAll('textarea').forEach(fit);
   labelize();
