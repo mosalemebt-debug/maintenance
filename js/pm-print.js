@@ -333,6 +333,78 @@ function pmfPreview(id,mm,yy){
   <div id="prpages">${pmfSheet(f,m,y,ytxt)}</div>`;
   document.body.appendChild(o);
 }
+/* ================= طباعة نماذج الأسبوع ================= */
+/* اختيار النموذج المعتمد المناسب: عائلة النظام + الدورية */
+function pmfFormFor(fam,freq){
+  const F=(typeof PM_FORMS!=='undefined')?PM_FORMS:[];
+  const cand=F.filter(f=>f.fam===fam&&f.group!=='خطة'&&f.group!=='متابعة');
+  const nm=x=>String(x||'').replace(/^ال/,'');
+  const byG=g=>cand.find(f=>nm(f.group)===nm(g));
+  const byCad=re=>cand.find(f=>re.test(String(f.cad||'')));
+  if(freq==='يومي')return byG('يومي');
+  if(freq==='أسبوعي')return byG('اسبوعي');
+  if(freq==='شهري')return byG('شهري')||byCad(/شهري/)||byG('سنوي');
+  if(freq==='ربع سنوي')return byCad(/ربع/)||byG('سنوي');
+  if(freq==='نصف سنوي')return byCad(/نصف/)||byG('سنوي');
+  if(freq==='سنوي')return byG('سنوي')||byCad(/سنوي/);
+  return null;
+}
+/* استثناء معروف: نموذج طلمبات الحريق الأسبوعي مسجّل في عائلة السباكة في النماذج */
+function pmfFormFire(freq){
+  const F=(typeof PM_FORMS!=='undefined')?PM_FORMS:[];
+  if(freq==='أسبوعي')return F.find(f=>/الحريق/.test(String(f.name||''))&&/اسبوعي/.test(String(f.group||'')))||null;
+  return null;
+}
+/* نماذج الأسبوع: مهام مستحقة (بنفس ترتيب الخطة بالتاريخ) — نموذج واحد لكل نظام/دورية */
+function pmfWeekPlan(){
+  const due=pmDue(),seen={},list=[],missing=[];
+  due.forEach(x=>{
+    const fam=ebtFamily(x.t.system);let f=pmfFormFor(fam,x.t.freq);
+    if(!f&&fam==='حريق')f=pmfFormFire(x.t.freq);
+    if(!f){missing.push(x);return}
+    if(seen[f.id])return;
+    seen[f.id]=1;list.push({f,due:x.due,sys:x.t.system,freq:x.t.freq});
+  });
+  return{list,missing,due};
+}
+function pmfWeekPrint(){
+  const p=pmfWeekPlan(),list=p.list,missing=p.missing;
+  const now=new Date(),m=now.getMonth()+1,y=now.getFullYear();
+  const ws=pmToday(),we=pmAddD(ws,6);
+  const old=document.getElementById('prv');if(old)old.remove();
+  const o=document.createElement('div');o.id='prv';
+  const pages=list.map(({f})=>{
+    const h=pmfSheet(f,m,y,String(y));
+    return h.replace('class="prpage ebt"','class="prpage ebt '+(f.layout==='daily'?'pp':'pl')+'"');
+  }).join('');
+  o.innerHTML=`<div class="prtools"><b>نماذج الأسبوع</b><div class="msg">${list.length} نموذج — من ${fd(ws)} إلى ${fd(we)}${missing.length?' · '+missing.length+' مهمة مستحقة بدون نموذج مطابق':''}</div>
+  ${missing.length?`<div class="msg s-warn">بدون نموذج: ${missing.map(x=>esc(x.t.system)+' ('+esc(x.t.freq)+')').join(' · ')}</div>`:''}
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة الكل</button><button class="btn alt" onclick="pmPrintPdfAll()">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div id="prpages">${pages}</div>`;
+  document.body.appendChild(o);
+}
+function pmDoPrintAll(){
+  const s=document.createElement('style');s.id='ebt_pg';
+  s.textContent='@media print{@page{size:A4;margin:6mm}@page land{size:A4 landscape;margin:6mm}@page port{size:A4 portrait;margin:6mm}.prtools{display:none}#prpages .prpage{width:100%;padding:0;break-after:page}#prpages .prpage.pl{page:land}#prpages .prpage.pp{page:port}}';
+  document.head.appendChild(s);window.print();setTimeout(()=>{const x=document.getElementById('ebt_pg');if(x)x.remove()},1500);
+}
+async function pmPrintPdfAll(){
+  if(!window.html2canvas||!window.jspdf){alert('مكتبة PDF لسه بتتحمل، جرّب تاني بعد لحظات');return}
+  const {jsPDF}=window.jspdf;
+  const els=[].slice.call(document.querySelectorAll('#prpages .prpage.ebt'));
+  if(!els.length)return;
+  let doc=null;
+  for(let i=0;i<els.length;i++){
+    const el=els[i],land=el.className.indexOf('pl')>=0;
+    const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
+    if(!doc)doc=new jsPDF({orientation:land?'l':'p',unit:'pt',format:'a4'});
+    else doc.addPage('a4',land?'l':'p');
+    const W=doc.internal.pageSize.getWidth()-20,H=doc.internal.pageSize.getHeight()-20;
+    let w=W,h=cv.height*W/cv.width;if(h>H){w=W*H/h;h=H}
+    doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',10,10,w,h);
+  }
+  dl('نماذج_الأسبوع_'+ymd(new Date())+'.pdf',doc.output('arraybuffer'));
+}
 function vPMForms(){
   let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
   const grp=['يومي','اسبوعي','شهري','سنوي','خطة','متابعة'];
