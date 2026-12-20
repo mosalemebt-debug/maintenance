@@ -192,3 +192,11 @@ body.ro main .wrap input:not([type=checkbox]),body.ro main .wrap select,body.ro 
 .ptb td{border:1px solid var(--bd);padding:4px 6px;font-size:12px;vertical-align:top}
 mark{background:#ffe58a;padding:0 1px}
 .pgrp{display:block;margin-bottom:4px;color:#1b4f9c}
+.sch{display:grid;grid-template-columns:56px 1fr 74px;gap:8px;align-items:end;margin:6px 0}
+.sch b{font-size:13px;align-self:center}
+.sch label{margin:0;font-size:11px;color:#555}
+.sch input[type=number]{min-height:34px;padding:2px 6px;margin-top:2px}
+.sch label.ck{flex-direction:row;align-items:center;gap:4px;align-self:center}
+.sch input[type=checkbox]{width:auto;min-height:0;margin:0}
+.wkr{border:1px solid var(--bd);border-radius:8px;padding:6px 8px;margin:6px 0}
+.wkr.cur{border-color:#1b4f9c;background:#f3f7ff}
