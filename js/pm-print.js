@@ -99,6 +99,7 @@ function pmCss(){
   table.ebt-t td.mxi{text-align:right;font-size:8px;line-height:1.3;padding:0 3px;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
   table.ebt-t td.mxb{height:auto;min-height:0;padding:0;font-size:9px;line-height:1}
   table.ebt-t td.pbox{height:24px;min-height:24px}
+  .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
   .ebt-notes span:first-child{border-inline-end:1px solid #1f4e79}
@@ -222,93 +223,81 @@ function pmfFoot(f,page){
   const code=(!c||/999/.test(c))?'':esc(c)+'/ ';
   return `<div class="ebt-f"><span>${code}ISSUE DATE ${EBT_ISSUE} VERSION NO.${EBT_VER}</span><span>${page||1}</span></div>`;
 }
-function pmfSum(f,runs,m,y){
-  const st='text-align:center;font-size:11px;margin:2px 0;color:#333';
-  if(!runs.length)return `<div style="${st}">لا يوجد تنفيذ مسجَّل في هذا الشهر — النموذج فاضي للطباعة الورقية</div>`;
-  const by=[];runs.forEach(r=>{const b=(r.by||'—');if(by.indexOf(b)<0)by.push(b)});
-  return `<div style="${st}">عدد مرات التنفيذ: ${runs.length} &nbsp;·&nbsp; آخر تنفيذ: ${esc(String(runs[runs.length-1].doneAt||'').slice(0,10))} &nbsp;·&nbsp; المنفّذ: ${esc(by.join('، '))}</div>`;
+function pmfNotes(f){
+  if(!f||!f.note)return '';
+  const t=String(f.note),k=t.indexOf('توضع علامة (×)');
+  if(k>0){
+    const a=t.slice(0,k).trim(),b=t.slice(k).trim();
+    return `<div class="ebt-notes"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  }
+  return `<div class="ebt-note">${esc(t)}</div>`;
 }
-function pmfNotes(){
-  return `<div class="ebt-notes"><span>توضع علامة (√) في خانة الملاحظات في حالة تم التنفيذ</span><span>توضع علامة (×) في حالة عدم التنفيذ</span></div>`;
-}
-function pmfMgr(trade){
+function pmfMgr(){
   return `<div class="ebt-mgr"><b>مدير الصيانة:</b><table><tr><td>التوقيع/</td><td>التاريخ/</td><td>الوقت/</td></tr></table></div>`;
 }
-/* النموذج اليومي: صفوف = أيام الشهر، أعمدة = بنود الفحص */
+function pmfTech(f){
+  const t=(f&&f.tech)?f.tech:ebtTrade(f.unit||f.name);
+  return `<div class="ebt-tech"><b>${esc(t)}</b><table><tr><td>التوقيع/</td><td>التاريخ/</td></tr></table></div>`;
+}
+const MX_MONTHS=['يناير','فبراير','مارس','ابرايل','مايو','يونيه','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+/* النموذج اليومي: صفوف = أيام الشهر، أعمدة = بنود الفحص (زي الورقة المعتمدة) */
 function pmfDaily(f,m,y,runs){
   const days=new Date(y,m,0).getDate(),items=(f.items||[]).slice();
   const fs=items.length>=6?10:items.length>=5?10.5:11.5;
   const byDay={};runs.forEach(r=>{const d=+String(r.doneAt||'').slice(8,10);if(d)(byDay[d]=byDay[d]||[]).push(r)});
-  const colMm=(198*(100-4-11)/100)/Math.max(1,items.length);
+  const colMm=(198*(100-4-12)/100)/Math.max(1,items.length);
   const cpl=Math.max(8,Math.floor(colMm/1.35));
   const hl=Math.max.apply(null,items.map(l=>Math.ceil(String(l).length/cpl)).concat([2]));
   const hh=Math.min(190,Math.max(70,hl*16+20));
-  const rh=Math.max(16,Math.min(30,Math.floor((1000-hh*1.15-150)/days)));
+  const rh=Math.max(16,Math.min(30,Math.floor((1000-hh*1.15-160)/days)));
   const body=Array.from({length:days},(_,i)=>{
     const d=i+1,rr=byDay[d]||[];
     const cells=items.map(l=>{
       const isNotes=/ملاحظ/.test(l);
       return `<td class="box">${(!isNotes&&rr.length)?'✓':''}</td>`;
     }).join('');
-    return `<tr style="height:${rh}px"><td class="dnum">${d}</td><td class="dt">${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}</td>${cells}</tr>`;
+    return `<tr style="height:${rh}px"><td class="dnum">${d}</td><td class="dt">20&nbsp;/&nbsp;&nbsp;/</td>${cells}</tr>`;
   }).join('');
-  const w=((100-4-11)/Math.max(1,items.length)).toFixed(2);
-  const head=`<tr><th style="width:4%">م</th><th style="width:11%">اليوم / التاريخ</th>${items.map(l=>`<th class="ih" style="width:${w}%;font-size:${fs}px">${esc(l)}</th>`).join('')}</tr>`;
+  const w=((100-4-12)/Math.max(1,items.length)).toFixed(2);
+  const head=`<tr><th style="width:4%">م</th><th style="width:12%">الايام</th>${items.map(l=>`<th class="ih" style="width:${w}%;font-size:${fs}px">${esc(l)}</th>`).join('')}</tr>`;
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
-    ${pmfSum(f,runs,m,y)}
-    <div class="ebt-bot"><div class="ebt-tech"><b>${esc(ebtTrade(f.unit||f.name))}</b><table><tr><td>التوقيع/</td><td>التاريخ/</td></tr></table></div><div class="ebt-mid">${pmfNotes()}${pmfMgr()}</div></div>
+    <div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>
     ${pmfFoot(f)}</div></div>`;
 }
-/* الأسبوعي/الشهري/السنوي: صفوف = بنود، أعمدة = أسابيع أو شهور */
+/* الأسبوعي/الشهري/السنوي: صفوف = بنود، أعمدة = أسابيع أو شهور (زي الورقة المعتمدة) */
 function pmfPeriods(f,m,y,runs){
   const weekly=f.layout==='weekly';
   const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:MONTH_AR.slice();
   const items=(f.items||[]).slice();
-  const cellOf=(i,kind)=>{
-    if(weekly){
-      const w=i+1,hit=runs.filter(r=>pmfWeek(r.doneAt)===w);
-      if(!hit.length)return kind==='date'?'/&nbsp;&nbsp;/':(kind==='sig'?'':'');
-      const last=hit[hit.length-1];
-      if(kind==='date')return esc(String(last.doneAt||'').slice(8,10)+'/'+String(last.doneAt||'').slice(5,7));
-      if(kind==='sig')return '✓';
-      return '';
-    }else{
-      const mo=i+1,hit=runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===mo);
-      if(!hit.length)return kind==='date'?'/&nbsp;&nbsp;/':'';
-      const last=hit[hit.length-1];
-      if(kind==='date')return esc(String(last.doneAt||'').slice(8,10)+'/'+String(last.doneAt||'').slice(5,7));
-      if(kind==='sig')return '✓';
-      return '';
-    }
-  };
-  const pw=Math.max(4,Math.round((100-3-8-25-7-9)/cols.length));
-  const head=`<tr><th style="width:3%">م</th><th style="width:8%">${weekly?'الشهر: '+String(m).padStart(2,'0')+'/'+y:'السنة: '+y}</th><th style="width:25%">بند الفحص</th><th style="width:7%">&nbsp;</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}<th style="width:9%">${esc(ebtTrade(f.unit||f.name))}</th></tr>`;
+  const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1):runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===i+1);
+  const pw=Math.max(4,Math.round((100-3-25)/cols.length));
   const per=Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
   const sr=Math.max(20,Math.round(per/3));
+  const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${weekly?'الشهر: .............':'الشهر'}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
   const body=items.map((l,i)=>{
-    const dates=cols.map((c,j)=>`<td class="box pbox">${cellOf(j,'date')}</td>`).join('');
-    const sigs=cols.map((c,j)=>`<td class="box pbox">${cellOf(j,'sig')}</td>`).join('');
+    const dates=cols.map(()=>`<td class="box pbox">&nbsp;/&nbsp;&nbsp;/</td>`).join('');
+    const sigs=cols.map((c,j)=>`<td class="box pbox">${hitOf(j).length?'✓':''}</td>`).join('');
     const notes=cols.map(()=>'<td class="pbox">&nbsp;</td>').join('');
-    return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="dt">&nbsp;</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}<td rowspan="3" class="sgn">التوقيع: ..............<br>التاريخ: ..............</td></tr>
+    return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
-    <table class="ebt-t"><thead>${head}</thead><tbody>${body}</tbody></table>
-    ${pmfSum(f,runs,m,y)}${pmfNotes()}${pmfMgr()}
+    <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
+    <div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>
     ${pmfFoot(f)}</div></div>`;
 }
-/* مصفوفة الخطة/المتابعة: صفوف = أماكن، أعمدة = 12 شهر */
+/* مصفوفة الخطة/المتابعة: صفوف = أماكن، أعمدة = 12 شهر (زي الورقة المعتمدة) */
 function pmfMatrix(f,m,y,runs){
   const plan=f.group!=='متابعة';
   const mark=plan?'●':'○';
   const rows=(f.rows||[]).slice();
-  const body=rows.map(r=>`<tr><td class="mxi">${esc(r)}</td>${MONTH_AR.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`).join('');
-  const head=`<tr><th class="mxh" style="width:27%">المكان</th>${MONTH_AR.map(c=>`<th class="mxh">${esc(c)}</th>`).join('')}</tr>`;
+  const body=rows.map(r=>`<tr><td class="mxi">${esc(r)}</td>${MX_MONTHS.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`).join('');
+  const head=`<tr><th class="mxh" style="width:27%">المكان</th>${MX_MONTHS.map(c=>`<th class="mxh">${esc(c)}</th>`).join('')}</tr>`;
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
-    ${pmfSum(f,runs,m,y)}${pmfMgr()}
+    ${pmfNotes(f)}${pmfMgr()}
     ${pmfFoot(f)}</div></div>`;
 }
 function pmfSheet(f,m,y){
