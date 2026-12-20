@@ -51,10 +51,10 @@ function ebtFamily(sys){
   return '';
 }
 function pmFormCode(t){
-  const fam=ebtFamily(t.system),cads=ebtCads(t.freq);
-  const key=cads.length>1?'dual':cads[0]==='يومي'?'d':cads[0]==='أسبوعي'?'w':cads[0]==='شهري'?'m':cads[0]==='سنوي'?'y':'';
-  const code=fam&&EBT_CODE_MAP[fam][key];
-  return 'EBT-EFS-FRM-'+(code||'999');
+  const fam=ebtFamily(t.system);
+  let f=null;
+  try{f=pmfFormFor(fam,t.freq);if(!f&&fam==='حريق')f=pmfFormFire(t.freq)}catch(e){f=null}
+  return (f&&f.code)?String(f.code):'';
 }
 /* تقسيم النص لأسطر قصيرة (بعض محركات الطباعة ما بتلفّش العربي جوه الخلايا) */
 function ebtWrap(txt,max){
@@ -176,6 +176,9 @@ function pmSheet(t){
 /* معاينة وطباعة */
 function pmPrintForm(id){
   const t=tasks.find(x=>x.id===id);if(!t)return;
+  const fam0=ebtFamily(t.system);let ap=null;
+  try{ap=pmfFormFor(fam0,t.freq);if(!ap&&fam0==='حريق')ap=pmfFormFire(t.freq)}catch(e){ap=null}
+  if(ap){const n0=new Date();pmfPreview(ap.id,n0.getMonth()+1,n0.getFullYear());return}
   const old=document.getElementById('prv');if(old)old.remove();
   const land=t.freq!=='يومي';
   const o=document.createElement('div');o.id='prv';
@@ -328,7 +331,7 @@ function pmfPreview(id,mm,yy){
   const land=f.layout!=='daily';
   const runs=pmFormRuns(f,m,y);
   const o=document.createElement('div');o.id='prv';
-  o.innerHTML=`<div class="prtools"><b>${esc(f.name)}</b><div class="msg">${esc(f.unit||'')} · ${esc(f.cad||'')} · ${/999/.test(String(f.code||''))?'بدون كود رسمي':esc(f.code)} · ${f.layout==='matrix'?('السنة: '+(ytxt||'فاضية')):('شهر '+m+'/'+y)} · تنفيذات مسجلة: ${runs.length}</div>
+  o.innerHTML=`<div class="prtools"><b>${esc(f.name)}</b><div class="msg">${esc(f.unit||'')} · ${esc(f.cad||'')} · ${(!f.code||/999/.test(String(f.code)))?'بدون كود رسمي':esc(f.code)} · ${f.layout==='matrix'?('السنة: '+(ytxt||'فاضية')):('شهر '+m+'/'+y)} · تنفيذات مسجلة: ${runs.length}</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrint(${land?1:0})">طباعة</button><button class="btn alt" onclick="pmPrintPdf()">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
   <div id="prpages">${pmfSheet(f,m,y,ytxt)}</div>`;
   document.body.appendChild(o);
