@@ -81,6 +81,16 @@ html{-webkit-text-size-adjust:100%}
   header small{display:none}
 }
 .btn.sm{width:auto!important;min-height:28px;padding:2px 10px;font-size:12px;margin-inline-start:6px}
+/* شاشات الموبايل الضيقة: الحقول عمود واحد عشان النص ما يتكسرش */
+@media (max-width:480px){
+  .grid{grid-template-columns:1fr}
+  .grid label{min-width:0}
+  .grid input,.grid select,.grid textarea{width:100%;min-width:0;max-width:100%}
+  #md{padding:8px!important}
+  #md .card{max-width:100%!important;margin:8px auto!important;padding:10px}
+  #md .grid{gap:6px}
+}
+
 @media (min-width:721px){
   .wrap:not(#rep){max-height:calc(100vh - 200px);max-height:calc(100dvh - 200px);overflow:auto}
   table th{position:sticky;top:0;z-index:3}
