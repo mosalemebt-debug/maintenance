@@ -19,6 +19,14 @@ function pmNext(d,freq,everyN){
 }
 const pmToday=()=>ymd(new Date());
 const pmAddD=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return ymd(x)};
+/* حدود الأسبوع التقويمي: من السبت لآخر الجمعة */
+function pmWeekStart(d){
+  const x=new Date((d||pmToday())+'T12:00:00');
+  const back=(x.getDay()+1)%7;   /* السبت = 6 → 0 خطوة، الأحد = 0 → خطوة واحدة */
+  x.setDate(x.getDate()-back);
+  return ymd(x);
+}
+const pmWeekEnd=d=>pmAddD(pmWeekStart(d),6);
 const pmVend=id=>vendors.find(v=>v.id===id);
 const pmSysList=()=>[...new Set([...(typeof PLAN_ITEMS!=='undefined'?PLAN_ITEMS.map(x=>x.system):[]),...tasks.map(t=>t.system).filter(Boolean)])];
 /* آخر تنفيذ لكل مهمة */
@@ -32,22 +40,36 @@ function pmInfo(t){
   const start=(t.start||'').slice(0,10)||pmToday();
   const due=last?pmNext((last.doneAt||last.due||start).slice(0,10),t.freq,t.everyN):start;
   const d0=due<start&&!last?start:due;
-  const tdy=pmToday(),late=d0<tdy,week=d0<=pmAddD(tdy,7);
-  return{t,last,due:d0,late,week,off:t.active===false||t.status==='موقوف',conf:t.status==='تعارض'};
+  const tdy=pmToday(),ws=pmWeekStart(tdy),we=pmWeekEnd(tdy);
+  const late=d0<tdy,week=d0>=tdy&&d0<=we,inWeek=d0>=ws&&d0<=we;
+  return{t,last,due:d0,late,week,inWeek,ws,we,off:t.active===false||t.status==='موقوف',conf:t.status==='تعارض'};
 }
-const pmDue=(days=7)=>tasks.filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo).filter(x=>x.due<=pmAddD(pmToday(),days)).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
-const pmBadge=()=>pmDue(0).length;
-/* حقول القيم المقاسة المقترحة حسب نص المهمة */
+/* المستحق والمتأخر: كل ما استحقاقه حتى آخر الأسبوع التقويمي الحالي (الجمعة) — بما فيه المتأخر */
+const pmDue=()=>{
+  const we=pmWeekEnd();
+  return tasks.filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo).filter(x=>x.due<=we).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
+};
+const pmBadge=()=>pmDue().filter(x=>x.late).length;
+/* حقول القيم المقاسة للمهمة: [المفتاح، العنوان، الوحدة، أدنى، أعلى، النوع]
+   النوع: num = رقم، chk = سليم/عيب/لا يوجد، txt = نص.
+   الأولوية لحقول المهمة نفسها (t.vals) اللي بتيجي من شيت الفحص، وبعدها استنتاج من نص المهمة. */
 function pmValFields(t){
+  if(Array.isArray(t.vals)&&t.vals.length)return t.vals.map(v=>[v[0],v[1],v[2]||'',+v[3]||0,+v[4]||0,v[5]||'num']);
   const s=(t.task||'')+' '+(t.std||''),out=[];
-  if(/فولت|جهد/.test(s))out.push(['volt','الفولت','V',380,420]);
-  if(/تردد|هرتز/.test(s))out.push(['freq','التردد','Hz',49,51]);
-  if(/أمبير|امبير/.test(s))out.push(['amp','الأمبير','A',0,0]);
-  if(/ضغط|مانومتر/.test(s))out.push(['press','الضغط','bar',0,0]);
-  if(/ساعات|عداد/.test(s))out.push(['hours','ساعات التشغيل','h',0,0]);
-  if(/حرارة|درجة/.test(s))out.push(['temp','الحرارة','°C',0,0]);
-  if(!out.length&&t.vals&&t.vals.length)return t.vals;
+  if(/فولت|جهد/.test(s))out.push(['volt','الفولت','V',380,420,'num']);
+  if(/تردد|هرتز/.test(s))out.push(['freq','التردد','Hz',49,51,'num']);
+  if(/أمبير|امبير/.test(s))out.push(['amp','الأمبير','A',0,0,'num']);
+  if(/ضغط|مانومتر/.test(s))out.push(['press','الضغط','bar',0,0,'num']);
+  if(/ساعات|عداد/.test(s))out.push(['hours','ساعات التشغيل','h',0,0,'num']);
+  if(/حرارة|درجة/.test(s))out.push(['temp','الحرارة','°C',0,0,'num']);
   return out;
+}
+/* عرض حقل قيمة حسب نوعه */
+function pmValInput(f){
+  const [k,l,u,mn,mx,ty]=f,id='run_v_'+k;
+  if(ty==='chk')return `<label>${esc(l)}<select id="${id}"><option value="">—</option><option>سليم</option><option>عيب</option><option>لا يوجد</option></select></label>`;
+  if(ty==='txt')return `<label>${esc(l)}<input id="${id}" data-keep="1"></label>`;
+  return `<label>${esc(l)}${u?' ('+esc(u)+')':''}<input id="${id}" type="number" step="0.1" ${mn?'min="'+mn+'"':''} ${mx?'max="'+mx+'"':''}></label>`;
 }
 /* ================= عرض الخطة الوقائية ================= */
 let pmTab='week',pmF={q:'',sys:'',freq:'',st:''};
@@ -64,7 +86,7 @@ function pmOK(t){
   if(pmF.sys&&t.system!==pmF.sys)return false;
   if(pmF.freq&&t.freq!==pmF.freq)return false;
   if(pmF.st==='متأخرة'&&!i.late)return false;
-  if(pmF.st==='هذا الأسبوع'&&!(i.week&&!i.late))return false;
+  if(pmF.st==='هذا الأسبوع'&&!i.inWeek)return false;
   if(pmF.st==='نشطة'&&(t.active===false||t.status==='موقوف'))return false;
   if(pmF.st==='موقوف'&&t.status!=='موقوف')return false;
   if(pmF.st==='تعارض'&&t.status!=='تعارض')return false;
@@ -75,23 +97,23 @@ function pmRow(x){
   const st=x.off?['موقوف','s-bad']:x.conf?['تعارض','s-bad']:x.late?['متأخرة','s-bad']:x.week?['مستحقة','s-warn']:['منتظمة','s-ok'];
   return `<tr><td><b>${esc(t.code||'')}</b><div class="msg">${esc(t.source||'')}</div></td><td class="l">${esc(t.task)}<div class="msg">${esc(t.system||'')}${t.assetCode?' · أصل '+esc(t.assetCode):''}${t.planRef?' · بند '+esc(t.planRef):''}${t.guideRef?' · '+esc(t.guideRef):''}</div></td>
   <td>${esc(t.freq||'')}${+t.everyN>1?' × '+t.everyN:''}</td><td>${esc(t.executor||'')}${v?'<div class="msg">'+esc(v.name)+'</div>':''}</td><td>${last?fd(last.doneAt||last.due):'—'}</td><td class="${x.late?'s-bad':''}">${fd(x.due)}</td><td class="${st[1]}">${st[0]}</td>
-  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
+  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmPrintForm('${t.id}')">نموذج</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
 }
 function vPM(){
-  const due=pmDue(7),late=due.filter(x=>x.late),week=due.filter(x=>!x.late);
-  const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(pmToday(),-7)&&r.result!=='لم يتم').length;
+  const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmWeekStart(),we=pmWeekEnd();
+  const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmWeekStart()&&(r.doneAt||'').slice(0,10)<=pmWeekEnd()&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض').length;
   const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['cover','مطابقة الخطة'],['read','القراءات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
-    h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${week.length?'s-warn':''}"><b>${week.length}</b>مستحقة خلال ٧ أيام</div><div class="k"><b>${done7}</b>تم تنفيذها في ٧ أيام</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
-    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة والدليل</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
+    h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
+    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة والدليل</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
     const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
     const mDue=tasks.filter(t=>t.active!==false).length;
     const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
     h+=`<div class="card"><b>نسبة إنجاز الشهر: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
     <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div></div>`;
-    h+=`<div class="card"><b>المستحق والمتأخر</b><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق خلال ٧ أيام</td></tr>'}</table></div></div>`;
+    h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">الأسبوع الحالي: السبت ${fd(ws)} → الجمعة ${fd(we)} — المتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
   }
   if(pmTab==='all'){
     h+=`<div class="card addf"><b>مهمة وقائية جديدة</b>${pmForm()}</div>`;
@@ -158,11 +180,11 @@ function pmRunDlg(id,due){
   <label>تاريخ التنفيذ<input type="date" id="run_date" value="${pmToday()}"></label>
   <label>النتيجة<select id="run_res"><option>تم</option><option>تم بملاحظة</option><option>لم يتم</option></select></label>
   <label>المنفّذ<input id="run_by" value="${esc(window.USER_EMAIL||'')}"></label>
-  ${vf.map(([k,l,u,mn,mx])=>`<label>${l}${u?' ('+u+')':''}<input id="run_v_${k}" type="number" step="0.1" ${mn?'min="'+mn+'"':''} ${mx?'max="'+mx+'"':''}></label>`).join('')}
+  ${vf.map(pmValInput).join('')}
   ${tank?`<label>نتيجة تحليل المياه<select id="run_test"><option value="">— لم يُرفع بعد —</option><option>مطابق</option><option>غير مطابق</option></select></label><label>المعمل<input id="run_lab"></label>`:''}
   </div>
   <label style="margin-top:8px">ملاحظات<textarea id="run_note" rows="2" style="min-width:0"></textarea></label>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunSave('${t.id}','${due||i.due}')">حفظ التنفيذ</button><button class="btn alt" onclick="attPick('${t.id}','taskRun')">📎 إرفاق صورة/ملف</button><button class="btn alt" onclick="closeEdit()">إلغاء</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunSave('${t.id}','${due||i.due}')">حفظ التنفيذ</button><button class="btn alt" onclick="pmPrintForm('${t.id}')">🖨 طباعة النموذج</button><button class="btn alt" onclick="attPick('${t.id}','taskRun')">📎 إرفاق صورة/ملف</button><button class="btn alt" onclick="closeEdit()">إلغاء</button></div>
   <div id="run_att" class="msg">${attList(t.id)}</div></div>`;
   document.body.appendChild(d);
 }
@@ -170,7 +192,10 @@ async function pmRunSave(id,due){
   const t=tasks.find(x=>x.id===id);if(!t)return;
   const g=k=>{const e=document.getElementById(k);return e?e.value:''};
   const result=g('run_res'),note=g('run_note').trim();
-  const values={};pmValFields(t).forEach(([k])=>{const v=g('run_v_'+k);if(v!=='')values[k]=+v});
+  const values={};const vf=pmValFields(t);
+  vf.forEach(([k,,u,mn,mx,ty])=>{const v=g('run_v_'+k);if(v==='')return;values[k]=(ty==='num')?+v:v});
+  const bad=vf.filter(([k,,u,mn,mx,ty])=>{const v=values[k];return ty==='num'&&typeof v==='number'&&((mn&&v<mn)||(mx&&v>mx))});
+  if(bad.length&&!confirm('فيه قراءات بره الحدود ('+bad.map(f=>f[1]).join('، ')+'). أسجلها وأعلّمها كتحذير؟'))return;
   const tank=isTankTask(t),test=g('run_test'),lab=g('run_lab').trim();
   if(tank&&result!=='لم يتم'&&!test){alert('مهمة تطهير/تحليل خزان: لازم تسجل نتيجة تحليل المياه (مطابق أو غير مطابق) قبل إغلاق المهمة.');return}
   const doneAt=g('run_date')||pmToday();
@@ -181,7 +206,8 @@ async function pmRunSave(id,due){
   await db.collection('taskRuns').doc(rid).set(o);
   /* كل قيمة مقاسة بتتسجل كقراءة فنية كمان (P1-2) */
   for(const [k,v] of Object.entries(values)){
-    const f=pmValFields(t).find(x=>x[0]===k)||[k,k,'',0,0];
+    const f=vf.find(x=>x[0]===k)||[k,k,'',0,0,'txt'];
+    if(f[5]!=='num')continue;   /* القراءات الفنية أرقام فقط */
     const r2={at:doneAt,assetCode:t.assetCode||'',kind:f[1],value:v,unit:f[2]||'',min:+f[3]||0,max:+f[4]||0,by:g('run_by'),note:'من مهمة '+t.code,taskRunId:rid};
     const id2='rd'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);
     readings.unshift({id:id2,...r2});await db.collection('readings').doc(id2).set(r2);
@@ -278,9 +304,37 @@ async function pmImportXlsx(f){
     const sys=String(r['النظام']||r.system||'').trim(),freq=String(r['التكرار']||r.freq||'شهري').trim();
     if(tasks.some(t=>t.task===task&&t.system===sys))continue;
     const o={code:String(r['الكود']||'').trim()||pmCodeFor(sys),system:sys,assetCode:String(r['الأصل']||'').trim(),task,freq:FREQ.includes(freq)?freq:'شهري',everyN:+r['كل']||1,std:String(r['المعيار']||'').trim(),executor:String(r['المنفّذ']||'داخلي'),vendorId:'',estMin:+r['الزمن']||15,planRef:String(r['بند الخطة']||'').trim(),source:String(r['المصدر']||'إضافة يدوية'),active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
+    const vv=pmParseVals(r['القيم']);if(vv.length)o.vals=vv;
     const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);c++;
   }
   toast('تم استيراد '+c+' مهمة');render();
+}
+/* تحويل خلية «القيم» إلى مصفوفة حقول: كل سطر «العنوان|النوع|الوحدة|أدنى|أعلى» */
+function pmParseVals(raw){
+  const txt=String(raw||'').trim();if(!txt)return [];
+  let arr=null;
+  if(/^\s*\[/.test(txt)){try{arr=JSON.parse(txt)}catch(e){arr=null}}
+  if(Array.isArray(arr))return arr.map((v,i)=>[String(v[0]||('c'+(i+1))),String(v[1]||''),String(v[2]||''),+v[3]||0,+v[4]||0,String(v[5]||'num')]).filter(v=>v[1]);
+  const out=[];
+  txt.split(/\r?\n|;;/).forEach(line=>{
+    const p=String(line).split('|').map(x=>x.trim());if(!p[0])return;
+    const ty=['num','chk','txt'].includes(p[1])?p[1]:'chk';
+    out.push(['c'+(out.length+1),p[0],p[2]||'',+p[3]||0,+p[4]||0,ty]);
+  });
+  return out;
+}
+/* حذف كل المهام الوقائية (لتجهيز استيراد جديد) */
+async function pmDeleteAll(){
+  if(window.ROLE!=='admin'){alert('حذف المهام من صلاحية مدير الصيانة فقط');return}
+  if(!tasks.length){alert('مفيش مهام');return}
+  if(!confirm('هيتم حذف كل المهام الوقائية ('+tasks.length+' مهمة). تكمل؟'))return;
+  if(!confirm('تأكيد أخير: حذف '+tasks.length+' مهمة نهائياً؟ سجل التنفيذ (taskRuns) بيتحذف معاها كمان لو اخترت كده في الخطوة الجاية.'))return;
+  const runs=confirm('تحذف سجل التنفيذ والقراءات المرتبطة بالمهام دي كمان؟\n(موافق = حذف الكل، إلغاء = تسييب السجل)');
+  let n=0;
+  for(const t of [...tasks]){await db.collection('tasks').doc(t.id).delete();n++}
+  if(runs){for(const r of [...taskRuns])await db.collection('taskRuns').doc(r.id).delete()}
+  tasks=[];if(runs)taskRuns=[];
+  toast('تم حذف '+n+' مهمة'+(runs?' وسجل التنفيذ':''));render();
 }
 /* كل عروض الوحدات الجديدة (بتتنادى من app.js) */
 function pmViews(){return{pm:vPM,vendors:vVendors,emerg:vEmerg,kpi:vKPI,pdocs:vDocs}}
