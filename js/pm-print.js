@@ -87,13 +87,18 @@ function pmCss(){
   table.ebt-t{border-collapse:collapse;width:100%}
   table.ebt-t th,table.ebt-t td{border:1px solid #1f4e79;padding:1px 2px;text-align:center;vertical-align:middle;font-size:9px;line-height:1.3;word-wrap:break-word}
   table.ebt-t th{background:#dbe5f1;font-size:9px;font-weight:700}
-  table.ebt-t th.ih{font-size:7.5px;font-weight:700;line-height:1.25;padding:2px 2px;vertical-align:middle}
+  table.ebt-t th.ih{font-weight:700;line-height:1.55;padding:5px 4px;vertical-align:middle;text-align:center;white-space:normal;word-break:normal;overflow-wrap:break-word}
   table.ebt-t th.unit{font-size:10.5px;padding:3px 4px;text-align:center}
-  table.ebt-t td.it{text-align:right;font-size:9px}
-  table.ebt-t td.dt{font-size:8.5px;white-space:nowrap}
-  table.ebt-t td.box{padding:5px 2px}
-  table.ebt-t td.lab{font-size:7.5px;padding:1px 0;white-space:nowrap;background:#f2f6fa}
-  table.ebt-t td.sgn{text-align:right;font-size:9px;line-height:1.45;padding:2px 5px}
+  table.ebt-t td.it{text-align:right;font-size:10.5px;line-height:1.6;padding:4px 5px;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
+  table.ebt-t td.dt{font-size:10px;font-weight:700;white-space:nowrap;text-align:center}
+  table.ebt-t td.dnum{font-size:10px;font-weight:700}
+  table.ebt-t td.box{padding:0;text-align:center;vertical-align:middle}
+  table.ebt-t td.lab{font-size:8px;padding:1px 0;white-space:nowrap;background:#f2f6fa;text-align:center}
+  table.ebt-t td.sgn{text-align:center;font-size:8.5px;line-height:1.7;padding:3px 2px;white-space:nowrap}
+  table.ebt-t th.mxh{font-size:8.5px;padding:2px 1px;text-align:center;vertical-align:middle}
+  table.ebt-t td.mxi{text-align:right;font-size:8px;line-height:1.3;padding:0 3px;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
+  table.ebt-t td.mxb{height:auto;min-height:0;padding:0;font-size:9px;line-height:1}
+  table.ebt-t td.pbox{height:24px;min-height:24px}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
   .ebt-notes span:first-child{border-inline-end:1px solid #1f4e79}
@@ -140,7 +145,7 @@ function pmSheet(t){
     ${(()=>{const cw=cardMode?32:22,budget=cardMode?455:99999;
       const base=items.map(l=>Math.max(30,ebtLines(l,cw)*12+8)),tot=base.reduce((a,b)=>a+b*2.8,0),k=tot>budget?budget/tot:1;
       return items.map((l,i)=>{const rl=Math.max(14,Math.round(base[i]*k));
-      return `<tr style="height:${rl}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="dt">&nbsp;</td><td rowspan="3" class="it">${ebtWrap(l,cw)}</td><td class="lab">التاريخ</td>${colsL.map(()=>'<td class="box">&nbsp;</td>').join('')}<td rowspan="3" class="sgn">التوقيع: ..................<br>التاريخ: ..................</td></tr>
+      return `<tr style="height:${rl}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="dt">&nbsp;</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${colsL.map(()=>'<td class="box">&nbsp;</td>').join('')}<td rowspan="3" class="sgn">التوقيع: ..................<br>التاريخ: ..................</td></tr>
       <tr style="height:${Math.round(rl*0.9)}px"><td class="lab">التوقيع</td>${colsL.map(()=>'<td class="box">&nbsp;</td>').join('')}</tr>
       <tr style="height:${Math.round(rl*0.9)}px"><td class="lab">ملاحظات</td>${colsL.map(()=>'<td>&nbsp;</td>').join('')}</tr>`}).join('')})()}`;
     unitSpan=4;padSpan=0;
@@ -232,18 +237,23 @@ function pmfMgr(trade){
 /* النموذج اليومي: صفوف = أيام الشهر، أعمدة = بنود الفحص */
 function pmfDaily(f,m,y,runs){
   const days=new Date(y,m,0).getDate(),items=(f.items||[]).slice();
-  const wmax=items.length>=6?11:items.length>=5?13:16,fs=items.length>=5?10:0;
-  const hl=Math.max.apply(null,items.map(l=>ebtLines(l,wmax)).concat([2]));
+  const fs=items.length>=6?10:items.length>=5?10.5:11.5;
   const byDay={};runs.forEach(r=>{const d=+String(r.doneAt||'').slice(8,10);if(d)(byDay[d]=byDay[d]||[]).push(r)});
+  const colMm=(198*(100-4-11)/100)/Math.max(1,items.length);
+  const cpl=Math.max(8,Math.floor(colMm/1.35));
+  const hl=Math.max.apply(null,items.map(l=>Math.ceil(String(l).length/cpl)).concat([2]));
+  const hh=Math.min(190,Math.max(70,hl*16+20));
+  const rh=Math.max(16,Math.min(30,Math.floor((1000-hh*1.15-150)/days)));
   const body=Array.from({length:days},(_,i)=>{
-    const d=i+1,rr=byDay[d]||[],last=rr[rr.length-1]||null;
+    const d=i+1,rr=byDay[d]||[];
     const cells=items.map(l=>{
       const isNotes=/ملاحظ/.test(l);
       return `<td class="box">${(!isNotes&&rr.length)?'✓':''}</td>`;
     }).join('');
-    return `<tr><td>${d}</td><td class="dt">${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}</td>${cells}<td class="box">${last?esc(String(last.by||'').slice(0,16)):''}</td></tr>`;
+    return `<tr style="height:${rh}px"><td class="dnum">${d}</td><td class="dt">${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}</td>${cells}</tr>`;
   }).join('');
-  const head=`<tr style="height:${hl*(fs?12:14)+10}px"><th style="width:4%">م</th><th style="width:9%">الأيام</th>${items.map(l=>`<th class="ih" style="width:${((100-4-9-7)/items.length).toFixed(1)}%;${fs?'font-size:'+fs+'px':''}">${ebtWrap(l,wmax)}</th>`).join('')}<th style="width:7%">التوقيع</th></tr>`;
+  const w=((100-4-11)/Math.max(1,items.length)).toFixed(2);
+  const head=`<tr><th style="width:4%">م</th><th style="width:11%">اليوم / التاريخ</th>${items.map(l=>`<th class="ih" style="width:${w}%;font-size:${fs}px">${esc(l)}</th>`).join('')}</tr>`;
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     ${pmfSum(f,runs,m,y)}
@@ -255,8 +265,6 @@ function pmfPeriods(f,m,y,runs){
   const weekly=f.layout==='weekly';
   const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:MONTH_AR.slice();
   const items=(f.items||[]).slice();
-  const cw=32,budget=weekly?430:470;
-  const base=items.map(l=>Math.max(30,ebtLines(l,cw)*12+8)),tot=base.reduce((a,b)=>a+b*2.8,0),k=tot>budget?budget/tot:1;
   const cellOf=(i,kind)=>{
     if(weekly){
       const w=i+1,hit=runs.filter(r=>pmfWeek(r.doneAt)===w);
@@ -274,16 +282,17 @@ function pmfPeriods(f,m,y,runs){
       return '';
     }
   };
-  const pw=Math.max(4,Math.round((100-3-9-18-6-9)/cols.length));
-  const head=`<tr><th style="width:3%">م</th><th style="width:9%">${weekly?'الشهر: '+String(m).padStart(2,'0')+'/'+y:'السنة: '+y}</th><th style="width:18%">بند الفحص</th><th style="width:6%">&nbsp;</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}<th style="width:9%">${esc(ebtTrade(f.unit||f.name))}</th></tr>`;
+  const pw=Math.max(4,Math.round((100-3-8-25-7-9)/cols.length));
+  const head=`<tr><th style="width:3%">م</th><th style="width:8%">${weekly?'الشهر: '+String(m).padStart(2,'0')+'/'+y:'السنة: '+y}</th><th style="width:25%">بند الفحص</th><th style="width:7%">&nbsp;</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}<th style="width:9%">${esc(ebtTrade(f.unit||f.name))}</th></tr>`;
+  const per=Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
+  const sr=Math.max(20,Math.round(per/3));
   const body=items.map((l,i)=>{
-    const rl=Math.max(14,Math.round(base[i]*k));
-    const dates=cols.map((c,j)=>`<td class="box">${cellOf(j,'date')}</td>`).join('');
-    const sigs=cols.map((c,j)=>`<td class="box">${cellOf(j,'sig')}</td>`).join('');
-    const notes=cols.map(()=>'<td>&nbsp;</td>').join('');
-    return `<tr style="height:${rl}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="dt">&nbsp;</td><td rowspan="3" class="it">${ebtWrap(l,cw)}</td><td class="lab">التاريخ</td>${dates}<td rowspan="3" class="sgn">التوقيع: ..................<br>التاريخ: ..................</td></tr>
-      <tr style="height:${Math.round(rl*0.9)}px"><td class="lab">التوقيع</td>${sigs}</tr>
-      <tr style="height:${Math.round(rl*0.9)}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
+    const dates=cols.map((c,j)=>`<td class="box pbox">${cellOf(j,'date')}</td>`).join('');
+    const sigs=cols.map((c,j)=>`<td class="box pbox">${cellOf(j,'sig')}</td>`).join('');
+    const notes=cols.map(()=>'<td class="pbox">&nbsp;</td>').join('');
+    return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="dt">&nbsp;</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}<td rowspan="3" class="sgn">التوقيع: ..............<br>التاريخ: ..............</td></tr>
+      <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
+      <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
     <table class="ebt-t"><thead>${head}</thead><tbody>${body}</tbody></table>
@@ -295,11 +304,10 @@ function pmfMatrix(f,m,y,runs){
   const plan=f.group!=='متابعة';
   const mark=plan?'●':'○';
   const rows=(f.rows||[]).slice();
-  const cs='padding:0 1px;height:10px;line-height:10px';
-  const body=rows.map(r=>`<tr><td class="it" style="text-align:right;${cs}">${esc(r)}</td>${MONTH_AR.map(()=>`<td class="box" style="${cs}">${mark}</td>`).join('')}</tr>`).join('');
-  const head=`<tr><th style="width:22%;${cs}">المكان</th>${MONTH_AR.map(c=>`<th style="${cs}">${esc(c)}</th>`).join('')}</tr>`;
+  const body=rows.map(r=>`<tr><td class="mxi">${esc(r)}</td>${MONTH_AR.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`).join('');
+  const head=`<tr><th class="mxh" style="width:27%">المكان</th>${MONTH_AR.map(c=>`<th class="mxh">${esc(c)}</th>`).join('')}</tr>`;
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y)}
-    <table class="ebt-t" style="font-size:8.5px;table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
+    <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     ${pmfSum(f,runs,m,y)}${pmfMgr()}
     ${pmfFoot(f)}</div></div>`;
 }
