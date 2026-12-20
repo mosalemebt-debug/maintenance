@@ -38,10 +38,17 @@ service cloud.firestore {
     match /auditLog/{id} {
       allow create: if isCustom() && me().get('w', []).size() > 0;
     }
+    // الحضور والانصراف: كل مستخدم يقرأ ويكتب سجله هو بس (الوثيقة فيها حقل user = إيميله)، والمدير الكل
+    match /attendance/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.get('user', '') == email());
+      allow create, update: if isAdmin() || (request.auth != null && request.resource.data.get('user', '') == email());
+      allow delete: if isAdmin() || (request.auth != null && resource.data.get('user', '') == email());
+    }
     // باقي المجموعات: المدير كل شيء، والمستخدم المخصص حسب القوائم r (قراءة) و w (كتابة) المحفوظة في وثيقته
+    // (الحضور مستثنى هنا لأنه له قاعدة خاصة فوق — عشان محدش يقرأ سجل حد تاني)
     match /{col}/{id} {
-      allow read: if isAdmin() || (isCustom() && col in me().get('r', []));
-      allow write: if isAdmin() || (isCustom() && col in me().get('w', []));
+      allow read: if col != 'attendance' && (isAdmin() || (isCustom() && col in me().get('r', [])));
+      allow write: if col != 'attendance' && (isAdmin() || (isCustom() && col in me().get('w', [])));
     }
   }
 }
