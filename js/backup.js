@@ -34,7 +34,7 @@ function backupXlsx(){
   add('JobSheet',jobsheets.map(j=>({الرقم:j.no,الشركة:j.contractor,التاريخ:j.date,الإخطارات:j.refs,الموقع:j.dept,'نطاق العمل':j.scope,الحالة:j.status,'التكلفة النهائية':j.cost})));
   add('الأصول',assets.map(a=>({الكود:a.code,الاسم:a.name,النوع:a.type,الموقع:a.loc,'قيمة الاستبدال':a.value,الطريقة:a.mode||'فردي',العدد:a.qty||''})));
   add('المخزن',stock.map(x=>({الصنف:x.name,الرصيد:x.qty,'الحد الأدنى':x.min,الوحدة:x.unit,'سعر الوحدة':x.cost})));
-  add('الحضور والانصراف',attendance.map(a=>({التاريخ:a.id,النوع:a.type||'work',الحضور:a.in,الانصراف:a.out,'عدد الأذونات':a.perm||0,ملاحظات:a.note})));
+  add('الحضور والانصراف',attendance.filter(a=>a.kind!=='sched').map(a=>({'المستخدم':a.user||'—','التاريخ':a.date||a.id,النوع:a.type||'work',الحضور:a.in,الانصراف:a.out,'عدد الأذونات':a.perm||0,ملاحظات:a.note})));
   add('المهام الوقائية',tasks.map(t=>({الكود:t.code,النظام:t.system,الأصل:t.assetCode,المهمة:t.task,التكرار:t.freq,المعيار:t.std,المنفّذ:t.executor,الشركة:(vendors.find(v=>v.id===t.vendorId)||{}).name||'','بند الخطة':t.planRef,المصدر:t.source,نشطة:t.active===false?'لا':'نعم'})));
   add('تنفيذ المهام',taskRuns.map(r=>{const t=tasks.find(x=>x.id===r.taskId)||{};return{الكود:t.code||'',المهمة:t.task||'',الاستحقاق:r.due,'تاريخ التنفيذ':r.doneAt,المنفّذ:r.by,النتيجة:r.result,ملاحظات:r.note,القيم:r.values?Object.entries(r.values).map(([k,v])=>k+': '+v).join(' | '):''}}));
   add('القراءات الفنية',readings.map(r=>({التاريخ:r.at,الأصل:r.assetCode,النوع:r.kind,القيمة:r.value,الوحدة:r.unit,'الحد الأدنى':r.min,'الحد الأعلى':r.max,المنفّذ:r.by,ملاحظات:r.note})));
