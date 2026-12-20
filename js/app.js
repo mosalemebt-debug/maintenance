@@ -18,7 +18,7 @@ async function init(){
   sub('jobsheets',s=>{jobsheets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>num(a.no)-num(b.no));renderSoon()});
   sub('assetLog',s=>{assetLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
   sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon()});
-  sub('attendance',s=>{attendance=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
+  attSub();
   sub('stock',s=>{stock=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));renderSoon()});
   sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
   sub('taskRuns',s=>{taskRuns=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.doneAt||b.due||'').localeCompare(String(a.doneAt||a.due||'')));renderSoon()});
@@ -28,6 +28,13 @@ async function init(){
   sub('attachments',s=>{attachments=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
   sub('gasLog',s=>{gasLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('kpiSnap',s=>{kpiSnap=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.m||'').localeCompare(String(a.m||'')));renderSoon()});
+}
+/* الحضور: المدير بيشوف الكل، وأي حساب تاني بيقرأ سجله هو بس (الاستعلام نفسه مقصور على إيميله) */
+function attSub(){
+  const em=String(window.USER_EMAIL||'').toLowerCase();
+  const base=db.collection('attendance');
+  const q=(window.ROLE==='admin'||!em)?base:base.where('user','==',em);
+  q.onSnapshot(s=>{attendance=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>window.ROLE==='admin'||String(x.user||'').toLowerCase()===em);renderSoon()});
 }
 const NAVG=[['الرئيسية',[['daily','المتابعة اليومية'],['att','الحضور والانصراف']]],['التشغيل',[['round','المرور اليومي'],['notices','الصيانة العلاجية'],['pm','الخطة الوقائية'],['pmplan','خطة المرافق'],['jobsheets','JobSheet'],['emerg','بطاقات الطوارئ']]],['الأصول والمشتريات',[['purch','طلبات الشراء'],['adash','لوحة الأصول'],['assets','سجل الأصول'],['acassets','أصول التكييف'],['stock','المخزن'],['vendors','الشركات والعقود']]],['التقارير',[['reports','التقارير'],['kpi','مؤشرات الأداء الشهرية']]],['النظام',[['audit','سجل التعديلات'],['pdocs','إصدارات الخطة'],['backup','نسخ احتياطي'],['users','المستخدمين']]]];
 const lastTab={};

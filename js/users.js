@@ -64,7 +64,7 @@ const U_ERR={'auth/email-already-in-use':'الإيميل ده مسجّل قبل 
 async function uSave(){
   const email=String(UF.email||'').trim().toLowerCase(),name=String(UF.name||'').trim();
   if(!/^[^\s'"<>]+@[^\s'"<>]+\.[^\s'"<>]+$/.test(email)){alert('اكتب إيميل صحيح');return}
-  if(window.ADMIN_EMAIL&&email===window.ADMIN_EMAIL.toLowerCase()){alert('ده إيميل المدير، مش محتاج صلاحيات');return}
+  if(window.isAdminEmail&&window.isAdminEmail(email)){alert('ده إيميل المدير، مش محتاج صلاحيات');return}
   if(!UF.editing){
     if(String(UF.pw||'').length<6){alert('كلمة المرور لازم 6 حروف على الأقل');return}
     if(!navigator.onLine){alert('إنشاء مستخدم جديد محتاج إنترنت');return}
