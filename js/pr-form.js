@@ -43,11 +43,14 @@ function prShow(){
   const f=(k,l,t)=>`<label>${l}<input value="${esc(PRS[k])}" oninput="PRS.${k}=this.value;prRender()"></label>`;
   const sel=(k,l)=>`<label>${l}<select onchange="PRS.${k}=this.value;prRender()">${['','نعم','لا'].map(v=>`<option ${v===PRS[k]?'selected':''}>${v}</option>`).join('')}</select></label>`;
   o.innerHTML=`<div class="prtools"><b>طلب شراء PR – معاينة قبل الطباعة</b><div class="row" style="margin-top:6px">${f('no','رقم طلب الشراء')}${f('by','الجهة الطالبة')}${f('head','اسم مدير الصيانة')}${sel('isNew','صنف جديد؟')}${sel('repl','يحل محل صنف مستخدم؟')}${sel('budget','ضمن الموازنة والخطط؟')}<label style="flex:2 1 300px">المواصفات / سبب الطلب<textarea rows="2" style="min-width:0" oninput="PRS.spec=this.value;prRender()">${esc(PRS.spec)}</textarea></label></div>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="prCommit().then(()=>window.print())">طباعة</button><button class="btn alt" onclick="prPdf()">تحميل PDF</button><button class="btn alt" onclick="prPdf(true)">📤 مشاركة PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
+  <div class="row" style="margin-top:8px">${prSignOK()?'<button class="btn alt" onclick="prSignPanel()">توقيع المدير</button>':''}<button class="btn" onclick="prCommit().then(()=>window.print())">طباعة</button><button class="btn alt" onclick="prPdf()">تحميل PDF</button><button class="btn alt" onclick="prPdf(true)">📤 مشاركة PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
   document.body.appendChild(o);prRender();
 }
-/* التوقيع بيطبع في طلبات الشراء بتاعة المدير بس (بيتحسب وقت العرض لأن الإيميل بيوصل بعد الدخول) */
+/* التوقيع بيتطبع في طلبات الشراء بتاعة المدير بس، ومكانه على جهازه هو —
+   مش ملف جوه البرنامج ومش بيترفع على أي سيرفر. */
 function prSignOK(){try{return !!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))}catch(e){return false}}
+const SIGN_KEY='ebt_sign_v1';
+function prSignSrc(){try{return prSignOK()?(localStorage.getItem(SIGN_KEY)||''):''}catch(e){return ''}}
 const ck=v=>v?'☒':'☐';
 function prRender(){
   localStorage.setItem('pr_by',PRS.by);localStorage.setItem('pr_head',PRS.head);
@@ -55,7 +58,7 @@ function prRender(){
   const pages=[];for(let i=0;i<items.length;i+=7)pages.push(items.slice(i,i+7));
   const bi=(en,ar)=>`<div class="bi"><span>${en}</span><span class="ar">${ar}</span></div>`;
   const box=(en,ar,v)=>`<td style="text-align:left">${bi(en,ar)}<div style="min-height:14px;text-align:center;font-weight:700">${esc(v||'')}</div></td>`;
-  const sig=(en,ar,name,withSign)=>`<tr><td style="width:32%">${bi(en,ar)}</td><td style="height:52px">${esc(name||'')}</td><td style="height:52px">${withSign?`<img src="sign.png" alt="" class="signimg">`:''}</td><td></td></tr>`;
+  const sig=(en,ar,name,withSign)=>{const sg=withSign?prSignSrc():'';return `<tr><td style="width:32%">${bi(en,ar)}</td><td style="height:52px">${esc(name||'')}</td><td style="height:52px">${sg?`<img src="${sg}" alt="" class="signimg">`:''}</td><td></td></tr>`};
   const hd=`<tr><th>${bi('Authorized By','يعتمد')}</th><th>${bi('Name','الاسم')}</th><th>${bi('Sign Name','التوقيع')}</th><th>${bi('Date','التاريخ')}</th></tr>`;
   document.getElementById('prpages').innerHTML=pages.map((pg,pi)=>{
     const rows=[...Array(7)].map((_,r)=>{const p=pg[r];const n=pi*7+r+1;if(!p)return `<tr><td>${n}</td><td></td><td style="height:20px"></td><td></td></tr>`;
@@ -69,6 +72,57 @@ function prRender(){
     <table style="margin-top:4px"><tr><th style="width:6%">S<br>م</th><th style="width:16%">Item Code<br>كود الصنف</th><th>Description<br>وصف الصنف</th><th style="width:18%">Quantity Per Month/Year/Single<br>الكمية</th></tr>${rows}</table>
     <table style="margin-top:4px"><tr><td style="text-align:left">${bi('Budget/Planned','الموازنة والخطط')}<div style="text-align:center">Yes ${ck(PRS.budget==='نعم')} &nbsp; No ${ck(PRS.budget==='لا')}</div></td></tr></table>
     <table style="margin-top:6px">${hd}${sig('Maintenance Manager','مدير الصيانة',PRS.head,prSignOK())}${sig('Hospital Manager','مدير المستشفى','د/ علاء ذكي')}${sig('Finance Department','الإدارة المالية','')}</table></div>`}).join('');
+}
+/* لوحة توقيع المدير: رفع / استبدال / مسح — على الجهاز بس */
+function prSignPanel(){
+  if(!prSignOK()){alert('التوقيع متاح لحساب مدير الصيانة بس');return}
+  const old=document.getElementById('sgnp');if(old)old.remove();
+  const cur=prSignSrc();
+  const o=document.createElement('div');o.id='sgnp';
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px';
+  o.innerHTML=`<div class="card" style="max-width:520px;width:100%"><b>توقيع مدير الصيانة</b>
+  <div class="msg" style="margin:6px 0">التوقيع بيتحفظ على الجهاز ده بس — مش بيترفع على السيرفر ولا بيظهر في أي نسخة من البرنامج. لو دخلت من جهاز تاني، ارفعه عليه من جديد.</div>
+  <div style="text-align:center;border:1px dashed var(--bd);border-radius:8px;padding:10px;min-height:76px">${cur?`<img src="${cur}" alt="" style="max-width:100%;max-height:90px">`:'<span class="msg">مفيش توقيع محفوظ على الجهاز ده</span>'}</div>
+  <div class="row" style="margin-top:10px"><label class="btn alt" style="flex-direction:row;display:inline-block;cursor:pointer">اختار صورة التوقيع<input type="file" accept="image/*" onchange="prSignPick(this)" hidden></label>${cur?'<button class="btn alt" style="background:#b42318;color:#fff" onclick="prSignClear()">مسح التوقيع</button>':''}<button class="btn alt" onclick="document.getElementById(\'sgnp\').remove()">إغلاق</button></div></div>`;
+  document.body.appendChild(o);
+}
+function prSignPick(inp){
+  const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  if(!/^image\//.test(f.type||'')){alert('اختار ملف صورة (PNG أو JPG)');return}
+  const rd=new FileReader();
+  rd.onload=()=>{const im=new Image();
+    im.onload=()=>{
+      let w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+      const mx=900;if(w>mx){h=Math.max(1,Math.round(h*mx/w));w=mx}
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const cx=cv.getContext('2d');cx.drawImage(im,0,0,w,h);
+      let url;
+      try{
+        const d=cx.getImageData(0,0,w,h),p=d.data;let tr=0;
+        for(let i=3;i<p.length;i+=4){if(p[i]<250){tr++}}
+        if(tr<p.length/400){ /* الخلفية مش شفافة: الأبيض يتحول لشفاف والحبر يفضل زي ما هو */
+          for(let i=0;i<p.length;i+=4){const l=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];p[i+3]=Math.max(0,Math.min(255,Math.round((240-l)/45*255)))}
+          cx.putImageData(d,0,0);
+        }
+        url=cv.toDataURL('image/png');
+      }catch(e){url=cv.toDataURL('image/png')}
+      try{localStorage.setItem(SIGN_KEY,url)}catch(e){alert('مساحة التخزين على الجهاز مش كافية لصورة التوقيع');return}
+      const pp=document.getElementById('sgnp');if(pp)pp.remove();
+      if(document.getElementById('prpages'))prRender();
+      toast('تم حفظ التوقيع على الجهاز ✓');
+    };
+    im.onerror=()=>alert('الصورة مش مقروءة، جرّب صورة تانية');
+    im.src=rd.result;
+  };
+  rd.onerror=()=>alert('تعذر قراءة الملف');
+  rd.readAsDataURL(f);
+}
+function prSignClear(){
+  if(!prSignOK())return;
+  try{localStorage.removeItem(SIGN_KEY)}catch(e){}
+  const pp=document.getElementById('sgnp');if(pp)pp.remove();
+  if(document.getElementById('prpages'))prRender();
+  toast('تم مسح التوقيع من الجهاز');
 }
 async function prPdf(share){if(typeof PRS!=='undefined'&&PRS&&PRS.ids)await prCommit();
   const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'p',unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth()-30,Hh=doc.internal.pageSize.getHeight()-30;
