@@ -41,18 +41,23 @@ async function checkAutoClose(ref){
   if(n&&n.status!=='تم الإصلاح'){await upd(n.id,{status:'تم الإصلاح',fixdate:ymd(new Date()),viaPurchase:true,notes:(n.notes?n.notes+' | ':'')+'تم الإصلاح تلقائياً بعد الشراء والتركيب'});toast('تم تغيير حالة '+n.ref+' إلى «تم الإصلاح» تلقائياً')}
 }
 async function delItem(kind,id){
-  if(kind==='notices'){
-    const n=notices.find(x=>x.id===id);if(!n)return;const its=purchases.filter(p=>p.ref===n.ref);
-    if(!confirm('حذف الإخطار '+n.ref+' ('+(n.dept||'')+')؟'+(its.length?'\nمرتبط بـ '+its.length+' صنف شراء وسيُفك ارتباطها.':'')))return;
-    for(const p of its)await db.collection('purchases').doc(p.id).update({ref:'',notes:((p.notes||'')+' (الإخطار '+n.ref+' محذوف)').trim()});
-    await db.collection('notices').doc(id).delete();
-  }else if(['assets','stock','jobsheets'].includes(kind)){
-    const x=({assets,stock,jobsheets}[kind]).find(y=>y.id===id);if(!x||!confirm('حذف «'+(x.name||x.code||x.no)+'»؟'))return;
-    await db.collection(kind).doc(id).delete();
-  }else{
-    const p=purchases.find(x=>x.id===id);if(!p)return;
-    if(!confirm('حذف صنف الشراء «'+p.item+'»؟'))return;
-    await db.collection('purchases').doc(id).delete();
-  }
-  toast('تم الحذف');
+  try{
+    if(kind==='notices'){
+      const n=notices.find(x=>x.id===id);if(!n)return;const its=purchases.filter(p=>p.ref===n.ref);
+      if(!confirm('حذف الإخطار '+n.ref+' ('+(n.dept||'')+')؟'+(its.length?'\nمرتبط بـ '+its.length+' صنف شراء وسيُفك ارتباطها.':'')))return;
+      for(const p of its){await db.collection('purchases').doc(p.id).update({ref:'',notes:((p.notes||'')+' (الإخطار '+n.ref+' محذوف)').trim()});p.ref='';p.notes=((p.notes||'')+' (الإخطار '+n.ref+' محذوف)').trim()}
+      await db.collection('notices').doc(id).delete();
+      notices=notices.filter(x=>x.id!==id);
+    }else if(['assets','stock','jobsheets'].includes(kind)){
+      const x=({assets,stock,jobsheets}[kind]).find(y=>y.id===id);if(!x||!confirm('حذف «'+(x.name||x.code||x.no)+'»؟'))return;
+      await db.collection(kind).doc(id).delete();
+      if(kind==='assets')assets=assets.filter(y=>y.id!==id);else if(kind==='stock')stock=stock.filter(y=>y.id!==id);else jobsheets=jobsheets.filter(y=>y.id!==id);
+    }else{
+      const p=purchases.find(x=>x.id===id);if(!p)return;
+      if(!confirm('حذف صنف الشراء «'+p.item+'»؟'))return;
+      await db.collection('purchases').doc(id).delete();
+      purchases=purchases.filter(x=>x.id!==id);
+    }
+    toast('تم الحذف');render();
+  }catch(e){alert('تعذر الحذف: '+(e&&e.message||e))}
 }

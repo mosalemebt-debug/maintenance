@@ -43,7 +43,7 @@ async function emApprove(){
 }
 function emPage(c){
   const ap=(settings.emerg||{}).approved||'';
-  return `<div class="prpage rtl" style="width:520px;font-size:11px"><div class="t" style="text-align:center">${esc(c.ic)} ${esc(c.t)}</div>
+  return `<div class="prpage rtl" style="width:520px;font-size:11px"><div style="text-align:center">${logoImg(40)}</div><div class="t" style="text-align:center">${esc(c.ic)} ${esc(c.t)}</div>
   <div class="g" style="text-align:center;margin-bottom:4px">مستشفى الابتسامة – قسم الصيانة – بطاقة طوارئ</div>
   <table style="margin-top:4px"><tr><td class="l"><div class="g">ثوابت الموقع</div>${c.facts.map(esc).join('<br>')}</td></tr></table>
   <table style="margin-top:4px"><tr><td class="l" style="vertical-align:top"><div class="g">الخطوات</div><ol style="margin:4px 16px 0 0;padding:0">${c.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></td></tr></table>

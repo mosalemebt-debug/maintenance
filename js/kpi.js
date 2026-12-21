@@ -27,7 +27,7 @@ function vKPI(){
   return `<div class="card"><div class="row"><label>الشهر<select onchange="kpiM=this.value;render()">${kpiMonths().map(m=>`<option value="${m}" ${m===kpiM?'selected':''}>${m}</option>`).join('')}</select></label>
   <button class="btn" onclick="pdf('مؤشرات_${kpiM}')">تصدير PDF</button><button class="btn alt" onclick="wordExp('مؤشرات_${kpiM}')">تصدير Word</button><button class="btn alt" onclick="kpiSave('${kpiM}')">حفظ نسخة الشهر</button>
   <span class="msg">${snap?'نسخة محفوظة بتاريخ '+fd(String(snap.at).slice(0,10)):'مفيش نسخة محفوظة للشهر ده'}</span></div></div>
-  <div class="card" id="rep"><h3>مؤشرات أداء الصيانة – ${kpiM}</h3><div class="msg">من ${fd(d.from)} إلى ${fd(d.to)} · قسم الصيانة · مستشفى الابتسامة</div>
+  <div class="card" id="rep"><div style="text-align:center;margin-bottom:6px">${logoImg(46)}</div><h3>مؤشرات أداء الصيانة – ${kpiM}</h3><div class="msg">من ${fd(d.from)} إلى ${fd(d.to)} · قسم الصيانة · مستشفى الابتسامة</div>
   <div class="grid" style="margin:8px 0">
   ${k(d.nNew,'عدد الأعطال المسجلة')}${k(d.nClosed,'الأعطال المغلقة')}${k(d.rate+'%','نسبة الإغلاق',d.rate>=80?'s-ok':d.rate>=60?'s-warn':'s-bad')}
   ${k(d.sla+'%','الالتزام بالمهلة',d.sla>=85?'s-ok':d.sla>=60?'s-warn':'s-bad')}${k(d.avg===null?'—':d.avg.toFixed(1),'متوسط زمن الإصلاح (يوم)')}
