@@ -38,8 +38,12 @@ const attSchedName=u=>{const r=attendance.find(x=>x.id===attSchedKey(u));return 
 
 /* ---------- السجلات ---------- */
 const attRecs=u=>u===LEG?attendance.filter(x=>!x.user&&!String(x.id).endsWith('__sched'))
-  :attendance.filter(x=>String(x.id).startsWith(u+'__')&&!String(x.id).endsWith('__sched'));
-const attId=(u,d)=>u===LEG?d:attKey(d,u);
+  :attendance.filter(x=>!String(x.id).endsWith('__sched')&&(String(x.id).startsWith(u+'__')||String(x.user||'').toLowerCase()===u));
+const attId=(u,d)=>{
+  if(u===LEG)return d;
+  const leg=attendance.find(x=>x.id===d&&String(x.user||'').toLowerCase()===u);
+  return leg?d:attKey(d,u);
+};
 const attDateOf=x=>x.date||String(x.id||'').slice(-10);
 const attRecOf=(u,d)=>attendance.find(x=>x.id===attId(u,d))||null;
 const attRec=d=>attRecOf(attCur(),d);
@@ -163,15 +167,78 @@ function attTick(){
 }
 setInterval(()=>{if(tab==='att')attTick()},30000);
 
+/* ---------- ترحيل السجلات القديمة لسجل المدير (بموافقة صريحة) ---------- */
+let attMig=null,attMigBusy=false;
+function attMigPlan(){
+  const L=attLegacy(),me=myEmail();
+  const ds=L.map(x=>String(x.id)).sort();
+  const conf=ds.filter(d=>attendance.some(z=>z.id===attKey(d,me)));
+  const ok=ds.filter(d=>conf.indexOf(d)<0);
+  return{all:ds,ok,conf,from:ds[0]||'',to:ds[ds.length-1]||''};
+}
+async function attMigrateLegacy(){
+  if(attMigBusy)return;
+  const me=myEmail();if(!me||me==='local'){alert('مفيش إيميل مسجّل، مش هينفع الترحيل');return}
+  const P=attMigPlan();
+  if(!P.ok.length){alert('مفيش أيام تترحّل — كل الأيام القديمة عندها سجل جديد بالفعل، وسايبينها زي ما هي.');return}
+  const msg='هيتم ترحيل '+P.ok.length+' يوم لسجلك ('+dFmt(P.from)+' → '+dFmt(P.to)+').\n'+
+    'الترحيل بيضيف حقل «صاحب التسجيل» على نفس الوثيقة — مفيش حذف ولا نقل.\n'+
+    (P.conf.length?('\nوفيه '+P.conf.length+' يوم متعارض مش هيترحّل وهيفضل في السجل القديم: '+P.conf.slice(0,6).map(dFmt).join(' · ')+(P.conf.length>6?' وغيرهم':'')):'')+
+    '\n\nمتأكد إنك عملت نسخة احتياطية؟ تكمل؟';
+  if(!confirm(msg))return;
+  attMigBusy=true;
+  const done=[];
+  for(const d of P.ok){
+    const x=attendance.find(z=>z.id===d);if(!x)continue;
+    const o={...x,user:me,date:d};delete o.id;
+    try{await db.collection('attendance').doc(d).set(o)}catch(e){console.error(e);continue}
+    x.user=me;x.date=d;done.push(d);
+  }
+  attMigBusy=false;
+  done.sort();
+  attMig={count:done.length,from:done[0]||'',to:done[done.length-1]||'',conflicts:P.conf.slice(),skipped:P.conf.length};
+  if(done.length)toast('اترحّل '+done.length+' يوم لسجلك ✓');
+  render();
+}
 /* ---------- الواجهة ---------- */
 function attUserBar(){
   const me=myEmail();
   if(!isAdm())return `<div class="msg">سجلك انت: <b>${esc(me)}</b></div>`;
-  const list=[...new Set([me,...(typeof usersList!=='undefined'?usersList.map(x=>String(x.email||x.id||'').toLowerCase()):[]),LEG])].filter(Boolean);
-  return `<div class="row"><label>المستخدم<select onchange="attUserSel(this.value)">${list.map(u=>`<option value="${esc(u)}" ${attCur()===u?'selected':''}>${u===LEG?'سجلات قديمة (قبل الفصل)':esc(u)}${u===me?' — أنا':''}</option>`).join('')}</select></label></div>
+  const hasLeg=attLegacy().length>0;
+  const list=[...new Set([me,...(hasLeg?[LEG]:[]),...(typeof usersList!=='undefined'?usersList.map(x=>String(x.email||x.id||'').toLowerCase()):[])])].filter(Boolean);
+  return `<div class="row"><label>المستخدم<select onchange="attUserSel(this.value)">${list.map(u=>`<option value="${esc(u)}" ${attCur()===u?'selected':''}>${u===LEG?'سجلي القديم (قبل الفصل)':esc(u)}${u===me?' — أنا':''}</option>`).join('')}</select></label></div>
   ${attCur()===LEG?'<div class="msg s-warn">دي السجلات القديمة المشتركة اللي اتسجلت قبل فصل الحضور. للعرض والتعديل من المدير بس.</div>':''}`;
 }
+/* السجلات القديمة (قبل فصل الحضور): وثائق معرّفها تاريخ بس ومفيهاش حقل user */
+const attLegacy=()=>attendance.filter(x=>!x.user&&!String(x.id||'').endsWith('__sched')&&/^\d{4}-\d{2}-\d{2}$/.test(String(x.id||'')));
+function attLegacyCard(){
+  if(!isAdm())return '';
+  const P=attMigPlan();
+  if(!P.all.length)return (attMig&&attMig.count)?`<div class="card s-ok"><b>تم ترحيل سجلك القديم</b>
+    <div class="msg">${attMig.count} يوم من ${dFmt(attMig.from)} إلى ${dFmt(attMig.to)} اتكتبوا باسمك وبقوا جوه سجلك الشخصي (${esc(myEmail())}). مفيش أي سجل اتحذف — الحقل «صاحب التسجيل» هو اللي اتضاف.</div>
+    ${attMig.skipped?`<div class="msg s-warn" style="margin-top:6px">${attMig.skipped} يوم متعارض سايبين في السجل القديم زي ما هم: ${attMig.conflicts.slice(0,8).map(dFmt).join(' · ')}${attMig.conflicts.length>8?' وغيرهم':''} — القرار بتاعك.</div>`:''}</div>`:'';
+  if(attCur()===LEG)return `<div class="card s-warn"><b>انت دلوقتي شايف: سجلك القديم (قبل الفصل)</b>
+    <div class="msg">${P.all.length} يوم مسجّل · من ${dFmt(P.from)} إلى ${dFmt(P.to)}. دي السجلات اللي اتسجلت قبل فصل الحضور لكل مستخدم، ومعرّفها تاريخ بس ومفيهاش حقل صاحب.</div>
+    <div class="row" style="margin-top:6px"><button class="btn alt" onclick="attUserSel('${myEmail()}')">رجّعني لسجلي الجديد</button></div></div>`;
+  return `<div class="card"><b>ترحيل سجلك القديم (قبل الفصل)</b>
+  <div class="grid" style="margin-top:6px">
+    <div class="k">أيام قديمة<b>${P.all.length}</b></div>
+    <div class="k">من<b>${P.from?dFmt(P.from):'—'}</b></div>
+    <div class="k">إلى<b>${P.to?dFmt(P.to):'—'}</b></div>
+    <div class="k ${P.conf.length?'s-warn':'s-ok'}">أيام متعارضة<b>${P.conf.length}</b></div>
+  </div>
+  ${P.conf.length?`<div class="msg s-warn" style="margin-top:6px"><b>أيام عندها سجل قديم وسجل جديد بنفس التاريخ:</b><br>${P.conf.map(dFmt).join(' · ')}<br>الأيام دي <b>مش هتترحّل</b> وهتفضل في السجل القديم لحد ما تقرر انت تعمل إيه — مش هيتحسب اليوم مرتين.</div>`:''}
+  <div class="msg" style="margin-top:6px">الترحيل بيضيف حقل «صاحب التسجيل» على نفس الوثيقة — مفيش حذف ولا نقل ولا دمج.</div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn alt" onclick="backupJSON()">نزّل نسخة احتياطية الأول</button>
+    <button class="btn" onclick="attMigrateLegacy()">مراجعة وترحيل ${P.ok.length} يوم</button>
+  </div>
+  <div class="row" style="margin-top:6px"><button class="btn alt" onclick="attUserSel(LEG)">افتح السجل القديم</button></div></div>`;
+}
 function attTodayCard(){
+  if(attCur()===LEG)return `<div class="card"><b>النهاردة: ${DAYS[new Date().getDay()]} ${dFmt(ymd(new Date()))}</b>
+    <div class="msg">انت في وضع «سجلي القديم» — التسجيل الجديد بيتعمل من سجلك الحالي، والسجل القديم للعرض والتعديل بس.</div>
+    <div class="row" style="margin-top:6px"><button class="btn" onclick="attUserSel('${myEmail()}')">افتح سجلي الحالي</button></div></div>`;
   const d=ymd(new Date()),r=attRec(d),c=attCalc(d,r),mo=attMonth(attPer(d));
   const left=ATT.permMax-mo.permUsed,ed=attCanEdit();
   const tm=ed?'<label>الوقت (سيبه فاضي = الوقت الحالي)<input type="time" id="ni_atime"></label>':'';
@@ -249,7 +316,7 @@ async function attBulk(){
 }
 const tin2min=t=>{const n=hm(t);return n===null?0:n};
 function attBulkCard(){
-  if(!attCanEdit())return '';
+  if(!attCanEdit()||attCur()===LEG)return '';
   const [rs,re]=attRange(attM),y=new Date();y.setDate(y.getDate()-1);
   const to=ymd(y)<re?ymd(y):re;
   return `<div class="card"><b>تسجيل أيام سابقة دفعة واحدة</b>
@@ -281,7 +348,7 @@ function vAtt(){
     <td>${ed&&attendance.some(z=>z.id===attId(u,x.d))?`<button class="btn sm alt" onclick="attDel('${x.d}')">✕</button>`:''}</td></tr>`}).join('');
   const heads=['التاريخ','اليوم','النوع','الحضور','الانصراف','عدد الأذونات','المطلوب','الانصراف المتوقع','المدة الفعلية','الفرق','الحالة','ملاحظات','مسح'];
   return `<div class="card"><b>الحضور والانصراف</b><div class="msg">كل مستخدم له سجله هو — مش بتشوف غير سجلك انت.</div>${attUserBar()}</div>`
-  +attTodayCard()+attSchedCard()+attWeekCard()+attBulkCard()
+  +attLegacyCard()+attTodayCard()+attSchedCard()+attWeekCard()+attBulkCard()
   +`<div class="card" id="att_month"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
   <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+ATT.permMax,mo.permUsed>=ATT.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
   </div>
