@@ -25,11 +25,11 @@ function toast(t){if(/^(تمت الإضافة|تم إصدار|تم تسجيل|ت
 async function send(o){const id='i'+Date.now()+Math.random().toString(36).slice(2,6);await db.collection('inbox').doc(id).set({...o,by:window.USER_EMAIL,at:new Date().toISOString()});toast(navigator.onLine?'تم الإرسال ✓':'تم الحفظ على الجهاز – هيتبعت لما الإنترنت يرجع')}
 function vENotice(){
   return `<div class="card"><b>إخطار جديد</b><div class="row">
-  <label>التاريخ<input type="date" id="f_date" value="${ymd(new Date())}"></label><label>الوقت<input type="time" id="f_time"></label>
+  <label>التاريخ<input type="date" id="f_date" value="${ymd(new Date())}"></label><label>وقت بدء الإصلاح<input type="time" id="f_time"></label>
   <label>القسم<input id="f_dept"></label><label>المكان<input id="f_loc" placeholder="مثال: حمام 201"></label><label>مسؤول الإخطار<input id="f_reporter"></label>
   <label>تفاصيل العطل<textarea id="f_details" rows="2" style="width:240px"></textarea></label><label>الإجراء المتخذ<textarea id="f_action" rows="2" style="width:220px"></textarea></label>
   <label>الحالة<select id="f_status"><option value="" selected>مفتوح</option>${ST.map(s=>`<option>${s}</option>`).join('')}</select></label>
-  <label>ممثل الصيانة<input id="f_rep"></label><label>يحتاج شراء؟<select id="f_needbuy"><option>لا</option><option>نعم</option></select></label>
+  <label>ممثل الصيانة (الفني المنفّذ)<input id="f_rep"></label><label>يحتاج شراء؟<select id="f_needbuy"><option>لا</option><option>نعم</option></select></label>
   <label>الأولوية<select id="f_prio"><option value="">تلقائي</option>${PR.map(p=>`<option>${p}</option>`).join('')}</select></label>
   <button class="btn" onclick="eSaveNotice()">إرسال</button></div></div>`;
 }
