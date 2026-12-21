@@ -46,6 +46,8 @@ function prShow(){
   <div class="row" style="margin-top:8px"><button class="btn" onclick="prCommit().then(()=>window.print())">طباعة</button><button class="btn alt" onclick="prPdf()">تحميل PDF</button><button class="btn alt" onclick="prPdf(true)">📤 مشاركة PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
   document.body.appendChild(o);prRender();
 }
+/* التوقيع بيطبع في طلبات الشراء بتاعة المدير بس (بيتحسب وقت العرض لأن الإيميل بيوصل بعد الدخول) */
+function prSignOK(){try{return !!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))}catch(e){return false}}
 const ck=v=>v?'☒':'☐';
 function prRender(){
   localStorage.setItem('pr_by',PRS.by);localStorage.setItem('pr_head',PRS.head);
@@ -53,7 +55,7 @@ function prRender(){
   const pages=[];for(let i=0;i<items.length;i+=7)pages.push(items.slice(i,i+7));
   const bi=(en,ar)=>`<div class="bi"><span>${en}</span><span class="ar">${ar}</span></div>`;
   const box=(en,ar,v)=>`<td style="text-align:left">${bi(en,ar)}<div style="min-height:14px;text-align:center;font-weight:700">${esc(v||'')}</div></td>`;
-  const sig=(en,ar,name)=>`<tr><td style="width:32%">${bi(en,ar)}</td><td style="height:52px">${esc(name||'')}</td><td></td><td></td></tr>`;
+  const sig=(en,ar,name,withSign)=>`<tr><td style="width:32%">${bi(en,ar)}</td><td style="height:52px">${esc(name||'')}</td><td style="height:52px">${withSign?`<img src="sign.png" alt="" class="signimg">`:''}</td><td></td></tr>`;
   const hd=`<tr><th>${bi('Authorized By','يعتمد')}</th><th>${bi('Name','الاسم')}</th><th>${bi('Sign Name','التوقيع')}</th><th>${bi('Date','التاريخ')}</th></tr>`;
   document.getElementById('prpages').innerHTML=pages.map((pg,pi)=>{
     const rows=[...Array(7)].map((_,r)=>{const p=pg[r];const n=pi*7+r+1;if(!p)return `<tr><td>${n}</td><td></td><td style="height:20px"></td><td></td></tr>`;
@@ -66,7 +68,7 @@ function prRender(){
     <table style="margin-top:4px"><tr><td>${bi('Item Code','كود الصنف')}</td><td>${bi('Current Stock','الرصيد الحالي')}</td><td>${bi('Current Stock Value','قيمة الرصيد')}</td></tr></table>
     <table style="margin-top:4px"><tr><th style="width:6%">S<br>م</th><th style="width:16%">Item Code<br>كود الصنف</th><th>Description<br>وصف الصنف</th><th style="width:18%">Quantity Per Month/Year/Single<br>الكمية</th></tr>${rows}</table>
     <table style="margin-top:4px"><tr><td style="text-align:left">${bi('Budget/Planned','الموازنة والخطط')}<div style="text-align:center">Yes ${ck(PRS.budget==='نعم')} &nbsp; No ${ck(PRS.budget==='لا')}</div></td></tr></table>
-    <table style="margin-top:6px">${hd}${sig('Maintenance Manager','مدير الصيانة',PRS.head)}${sig('Hospital Manager','مدير المستشفى','د/ علاء ذكي')}${sig('Finance Department','الإدارة المالية','')}</table></div>`}).join('');
+    <table style="margin-top:6px">${hd}${sig('Maintenance Manager','مدير الصيانة',PRS.head,prSignOK())}${sig('Hospital Manager','مدير المستشفى','د/ علاء ذكي')}${sig('Finance Department','الإدارة المالية','')}</table></div>`}).join('');
 }
 async function prPdf(share){if(typeof PRS!=='undefined'&&PRS&&PRS.ids)await prCommit();
   const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'p',unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth()-30,Hh=doc.internal.pageSize.getHeight()-30;
