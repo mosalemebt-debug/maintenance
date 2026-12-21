@@ -61,7 +61,7 @@ function prRender(){
     const rows=[...Array(7)].map((_,r)=>{const p=pg[r];const n=pi*7+r+1;if(!p)return `<tr><td>${n}</td><td></td><td style="height:20px"></td><td></td></tr>`;
       return `<tr><td>${n}</td><td>${esc(p.code||'')}</td><td class="ar">${esc(p.item)}${p.spec?' – '+esc(p.spec):''}</td><td>${p.qty??''}</td></tr>`}).join('');
     return `<div class="prpage">
-    <table><tr><td style="width:22%;border:0"></td><td style="border:0"><div class="t">Purchase Requisition (PR) طلب الشراء</div></td><td style="width:26%;border:0"><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>${esc(PRS.by)}</td></tr></table>
+    <table><tr><td style="width:22%;border:0">${logoImg(52)}</td><td style="border:0"><div class="t">Purchase Requisition (PR) طلب الشراء</div></td><td style="width:26%;border:0"><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>${esc(PRS.by)}</td></tr></table>
     <table style="margin-top:4px"><tr>${box('PR No.','رقم طلب الشراء',PRS.no+(pages.length>1?' ('+(pi+1)+'/'+pages.length+')':''))}${box('Requested By','الجهة الطالبة',PRS.by)}</tr></table>
     <table style="margin-top:4px"><tr><td style="text-align:left;height:70px;vertical-align:top">${bi('Specifications','المواصفات')}<div class="g">(Please specify the item as much as possible or /and attached details specifications or catalogues, data sheets …etc)</div><div class="ar" style="margin-top:4px">${esc(PRS.spec)}</div></td></tr></table>
     <table style="margin-top:4px"><tr><td style="text-align:left">${bi('New Item','صنف جديد')}<div style="text-align:center">Yes ${ck(PRS.isNew==='نعم')} &nbsp; No ${ck(PRS.isNew==='لا')}</div></td><td style="text-align:left">${bi('If Yes, Does It Replace For Current Used Item','هل يحل محل صنف مستخدم')}<div style="text-align:center">Yes ${ck(PRS.repl==='نعم')} &nbsp; No ${ck(PRS.repl==='لا')}</div></td></tr></table>
@@ -89,6 +89,9 @@ async function pdf(name){
 function wordExp(name){
   const src=$('#rep');if(!src){alert('لا يوجد تقرير لتصديره');return}
   const el=src.cloneNode(true);
+  /* اللوجو في Word لازم مسار كامل */
+  const abs=new URL(LOGO_URL,location.href).href;
+  el.querySelectorAll('img').forEach(i=>{if(String(i.getAttribute('src')||'').indexOf(LOGO_URL)>-1)i.setAttribute('src',abs)});
   el.querySelectorAll('.noprint,button,script,svg').forEach(x=>{const w=x.tagName==='svg'&&x.parentElement&&x.parentElement!==el?x.parentElement:x;w.remove()});
   el.querySelectorAll('select').forEach(x=>{const p=document.createElement('span');p.textContent=x.options[x.selectedIndex]?x.options[x.selectedIndex].text:'';x.replaceWith(p)});
   el.querySelectorAll('input,textarea').forEach(x=>{const p=document.createElement('span');p.textContent=x.type==='checkbox'?(x.checked?'☒':'☐'):x.value;x.replaceWith(p)});

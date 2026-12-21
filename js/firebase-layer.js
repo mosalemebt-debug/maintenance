@@ -55,7 +55,7 @@
     const wrap=(q,n)=>({
       onSnapshot:cb=>snap(q,n,cb),
       where:(field,op,val)=>wrap(f.query(q,f.where(field,op,val)),n),
-      doc:id=>{const r=f.doc(fs,n,id);return{set:d=>{f.setDoc(r,d).catch(fail);return Promise.resolve()},update:d=>{f.updateDoc(r,d).catch(fail);return Promise.resolve()},delete:()=>{f.deleteDoc(r,d).catch(fail);return Promise.resolve()}}}
+      doc:id=>{const r=f.doc(fs,n,id);return{set:d=>{f.setDoc(r,d).catch(fail);return Promise.resolve()},update:d=>{f.updateDoc(r,d).catch(fail);return Promise.resolve()},delete:()=>{f.deleteDoc(r).catch(fail);return Promise.resolve()}}}
     });
     return{collection:n=>wrap(f.collection(fs,n),n)};
   }

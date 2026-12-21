@@ -27,7 +27,7 @@ function ntPage(n){
   const ckb=(v)=>v?'☒':'☐',cell=(l,v,cs)=>`<td${cs?` colspan="${cs}"`:''} class="l"><div class="g">${l}</div><div style="min-height:18px;font-weight:700">${esc(v||'')}</div></td>`;
   const sts=['','تم الإصلاح','غير قابل للإصلاح'];
   return `<div class="prpage rtl">
-  <table><tr><td style="width:22%;border:0"></td><td style="border:0"><div class="t">إخطار صيانة</div><div>Maintenance Notice</div></td><td style="width:26%;border:0"><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</td></tr></table>
+  <table><tr><td style="width:22%;border:0">${logoImg(52)}</td><td style="border:0"><div class="t">إخطار صيانة</div><div>Maintenance Notice</div></td><td style="width:26%;border:0"><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</td></tr></table>
   <table style="margin-top:4px"><tr>${cell('رقم الإخطار',n.ref)}${cell('التاريخ',fd(n.date))}${cell('وقت بدء الإصلاح',n.time)}${cell('الأولوية',si.pr)}</tr>
   <tr>${cell('القسم',n.dept)}${cell('الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – '))}${cell('مسؤول الإخطار',n.reporter)}${cell('توقيع مسؤول الإخطار','')}</tr>
   <tr>${cell('التخصص',tradeOf(n))}${cell('الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '))}${cell('المهلة المستهدفة',SLA_H[si.pr]+' ساعة')}${cell('موقف المهلة',si.txt)}</tr>
@@ -50,7 +50,7 @@ function ntPage2(n){
   const sec=(t,body)=>`<div class="s2">${t}</div>${body}`;
   const area=(t,x,h)=>`<div class="a2" style="min-height:${h}px"><span>${t}</span>${v(x)}</div>`;
   return `<div class="prpage rtl nt2">
-  <div class="h2"><div><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</div><div class="h2t"><b>إخطار صيانة</b><br>Maintenance Notice</div><div class="h2n">رقم الإخطار<br><b>${v(n.ref)}</b></div></div>
+  <div class="h2"><div>${logoImg(40)}<br><b>مستشفى الابتسامة</b><br>Al Ebtesama Hospital<br>قسم الصيانة</div><div class="h2t"><b>إخطار صيانة</b><br>Maintenance Notice</div><div class="h2n">رقم الإخطار<br><b>${v(n.ref)}</b></div></div>
   <div class="k2">${[['التاريخ',fd(n.date)],['وقت بدء الإصلاح',n.time],['الأولوية',si.pr],['الحالة',st]].map(x=>`<div><span>${x[0]}</span><b>${v(x[1])}</b></div>`).join('')}</div>
   ${sec('بيانات البلاغ',pairs([['القسم',n.dept,'الدور / المكان',[nFloor(n),nLoc(n)].filter(Boolean).join(' – ')],['مسؤول الإخطار',n.reporter,'التخصص',tradeOf(n)],['الأصل / الجهاز',[n.asset,a&&a.name].filter(Boolean).join(' – '),'العدد المتأثر',n.aff||''],['التصنيف الأصلي',n.cls,'يحتاج شراء؟',n.needbuy],['المهلة المستهدفة',SLA_H[si.pr]+' ساعة','موقف المهلة',si.txt],['أمر العمل الداخلي',n.woNo||'','زمن التوقف (ساعة)',downtimeOf(n)]]))}
   ${sec('وصف العطل',area('',n.details,70))}

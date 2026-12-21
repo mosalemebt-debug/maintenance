@@ -41,12 +41,14 @@ async function saveNotice(){
 }
 function dl(name,data){return claude.use('downloads').then(d=>d?d.save({filename:name,data}):alert('التنزيل غير متاح'))}
 async function exportXlsx(){
-  const head=['م','الرقم المرجعي','التاريخ','الوقت','القسم','مسؤول الإخطار','تفاصيل العطل','الإجراء المتخذ','الحالة','تاريخ الإصلاح','ممثل الصيانة','يحتاج شراء؟','عدد أصناف الشراء','حالة الشراء','ملاحظات','التصنيف الأصلي للعطل','الدور','وقت الانتهاء'];
+  const head=['م','الرقم المرجعي','التاريخ','وقت بدء الإصلاح','القسم','مسؤول الإخطار','تفاصيل العطل','الإجراء المتخذ','الحالة','تاريخ الإصلاح','ممثل الصيانة (الفني المنفّذ)','يحتاج شراء؟','عدد أصناف الشراء','حالة الشراء','ملاحظات','التصنيف الأصلي للعطل','الدور','وقت الانتهاء',
+    'المكان','الأصل','التخصص','زمن التوقف (ساعة)','الفني المنفّذ','تاريخ الإغلاق'];
   const rows=notices.map(n=>{const ps=purchases.filter(p=>p.ref===n.ref);const done=ps.filter(p=>p.status==='تم الشراء/التوريد').length;
     const bs=!ps.length?(n.needbuy==='نعم'?'لم يُسجل صنف':''):done===ps.length?'تم الشراء كاملاً':done>0?'جزئي':'معلق';
-    return [n.n,n.ref,toD(n.date),n.time||'',n.dept,n.reporter||'',n.details,n.action||'',n.status,toD(n.fixdate),n.rep||'',n.needbuy||'',ps.length,bs,n.notes||'',n.cls||'',nFloor(n),n.endtime||'']});
+    return [n.n,n.ref,toD(n.date),n.time||'',n.dept,n.reporter||'',n.details,n.action||'',n.status,toD(n.fixdate),n.rep||'',n.needbuy||'',ps.length,bs,n.notes||'',n.cls||'',nFloor(n),n.endtime||'',
+      nLoc(n),n.asset||'',tradeOf(n),downtimeOf(n)?+downtimeOf(n):'',n.tech||'',n.closedAt?iso(n.closedAt):'']});
   const ws=XLSX.utils.aoa_to_sheet([['سجل الصيانة العلاجية (إخطارات الصيانة) – مستشفى الابتسامة'],[],head,...rows],{cellDates:true});
-  ws['!cols']=[5,11,12,9,22,14,40,35,15,12,16,10,11,17,30,24,14,12].map(w=>({wch:w}));ws['!views']=[{RTL:true}];
+  ws['!cols']=[5,11,12,9,22,14,40,35,15,12,18,10,11,17,30,24,14,12,20,12,14,12,14,12].map(w=>({wch:w}));ws['!views']=[{RTL:true}];
   const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'الصيانة العلاجية');
   dl('الصيانة_العلاجية_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx',cellDates:true}));
 }
@@ -141,14 +143,15 @@ async function closeArchive(id){
 }
 /* سجل الأعطال والإصلاحات بالشكل الرسمي (مرفق 7.2) */
 function exportFaultRegister(){
-  const head=['م','المرجع','التاريخ','القسم','المكان','الأصل','وصف العطل','الإجراء','الفني','قطع الغيار','الشركة','تاريخ الإغلاق','الحالة','الاعتماد'];
+  const head=['م','المرجع','التاريخ','القسم','المكان','الأصل','وصف العطل','الإجراء','الفني','قطع الغيار','تاريخ الإغلاق','الحالة',
+    'وقت بدء الإصلاح','وقت الانتهاء','الدور','مسؤول الإخطار','التخصص','تاريخ الإصلاح','يحتاج شراء؟','ممثل الصيانة (الفني المنفّذ)','الفني المنفّذ','تاريخ الأرشفة','ملاحظات','التصنيف الأصلي للعطل'];
   const rows=notices.slice().sort((a,b)=>a.n-b.n).map(n=>{
     const parts=purchases.filter(p=>p.ref===n.ref).map(p=>p.item+(p.qty?' × '+p.qty:'')).join('، ');
-    const js=jobsheets.filter(j=>String(j.refs||'').includes(n.ref)).map(j=>j.contractor).filter(Boolean);
-    return [n.n,n.ref,toD(n.date),n.dept||'',[nFloor(n),nLoc(n)].filter(Boolean).join(' – '),n.asset||'',n.details||'',n.action||'',n.tech||n.rep||'',parts,js.join('، '),n.fixdate?toD(n.fixdate):'',n.status||'مفتوح',n.deptApprove?n.deptApprove+(n.deptApproveDate?' ('+toD(n.deptApproveDate)+')':''):''];
+    return [n.n,n.ref,toD(n.date),n.dept||'',[nFloor(n),nLoc(n)].filter(Boolean).join(' – '),n.asset||'',n.details||'',n.action||'',n.tech||n.rep||'',parts,n.fixdate?toD(n.fixdate):'',n.status||'مفتوح',
+      n.time||'',n.endtime||'',nFloor(n),n.reporter||'',tradeOf(n),n.fixdate?toD(n.fixdate):'',n.needbuy||'',n.rep||'',n.tech||'',n.closedAt?toD(n.closedAt):'',n.notes||'',n.cls||''];
   });
   const ws=XLSX.utils.aoa_to_sheet([['سجل الأعطال والإصلاحات – مستشفى الابتسامة – قسم الصيانة'],[],head,...rows],{cellDates:true});
-  ws['!cols']=[5,11,12,22,26,12,40,30,14,26,16,12,14,18].map(w=>({wch:w}));ws['!views']=[{RTL:true}];
+  ws['!cols']=[5,11,12,22,26,12,40,30,14,26,12,14,9,9,14,14,14,12,10,18,14,12,30,24].map(w=>({wch:w}));ws['!views']=[{RTL:true}];
   const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'سجل الأعطال والإصلاحات');
   dl('سجل_الأعطال_والإصلاحات_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx',cellDates:true}));
 }
@@ -163,7 +166,7 @@ function archiveMonth(){
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
   o.innerHTML=`<div class="prtools"><b>أرشيف أعطال ${esc(m)} (${list.length})</b><div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
-  <div id="prpages"><div class="prpage rtl"><div class="t" style="text-align:center">سجل الأعطال والإصلاحات – ${esc(m)}</div><div class="g" style="text-align:center">مستشفى الابتسامة – قسم الصيانة – ${list.length} إخطار</div>
+  <div id="prpages"><div class="prpage rtl"><div style="text-align:center">${logoImg(46)}</div><div class="t" style="text-align:center">سجل الأعطال والإصلاحات – ${esc(m)}</div><div class="g" style="text-align:center">مستشفى الابتسامة – قسم الصيانة – ${list.length} إخطار</div>
   <table style="margin-top:6px"><tr><th>م</th><th>المرجع</th><th>التاريخ</th><th>القسم</th><th>العطل</th><th>الإجراء</th><th>الإغلاق</th></tr>
   ${list.sort((a,b)=>a.n-b.n).map(n=>`<tr><td>${n.n}</td><td>${esc(n.ref)}</td><td>${fd(n.date)}</td><td>${esc(n.dept||'')}</td><td class="l">${esc(n.details||'')}</td><td class="l">${esc(n.action||'')}</td><td>${n.fixdate?fd(n.fixdate):''}</td></tr>`).join('')}</table></div></div>`;
   document.body.appendChild(o);
