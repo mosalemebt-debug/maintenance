@@ -2,8 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth.token.email.lower(); }
+    // قائمة إيميلات المديرين — لازم تفضل مطابقة لقائمة ADMIN_EMAILS في firebase-config.js
     function isAdmin() {
-      return request.auth != null && email() == 'mohamedkhaledsalem3@gmail.com';
+      return request.auth != null && email() in ['mohamedkhaledsalem3@gmail.com'];
     }
     // وثيقة صلاحيات المستخدم (المفتاح = الإيميل بحروف صغيرة)
     function hasMe() {
