@@ -96,7 +96,7 @@ function pmRow(x){
   const t=x.t,last=x.last,v=pmVend(t.vendorId);
   const st=x.off?['موقوف','s-bad']:x.conf?['تعارض','s-bad']:x.late?['متأخرة','s-bad']:x.week?['مستحقة','s-warn']:['منتظمة','s-ok'];
   return `<tr><td><b>${esc(t.code||'')}</b><div class="msg">${esc(t.source||'')}</div></td><td class="l">${esc(t.task)}<div class="msg">${esc(t.system||'')}${t.assetCode?' · أصل '+esc(t.assetCode):''}${t.planRef?' · بند '+esc(t.planRef):''}${t.guideRef?' · '+esc(t.guideRef):''}</div></td>
-  <td>${esc(t.freq||'')}${+t.everyN>1?' × '+t.everyN:''}</td><td>${esc(t.executor||'')}${v?'<div class="msg">'+esc(v.name)+'</div>':''}</td><td>${last?fd(last.doneAt||last.due):'—'}</td><td class="${x.late?'s-bad':''}">${fd(x.due)}</td><td class="${st[1]}">${st[0]}</td>
+  <td>${esc(t.freq||'')}${+t.everyN>1?' × '+t.everyN:''}</td><td>${(()=>{const tn=pmTechFor(t,x.due);return (tn?esc(tn)+'<div class="msg">'+esc(t.executor||'')+'</div>':esc(t.executor||'')+(v?'<div class="msg">'+esc(v.name)+'</div>':''))})()}</td><td>${last?fd(last.doneAt||last.due):'—'}</td><td class="${x.late?'s-bad':''}">${fd(x.due)}</td><td class="${st[1]}">${st[0]}</td>
   <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmPrintForm('${t.id}')">نموذج</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
 }
 function vPM(){
@@ -111,6 +111,7 @@ function vPM(){
     const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
     const mDue=tasks.filter(t=>t.active!==false).length;
     const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
+    h+=pmBfCard();
     h+=`<div class="card"><b>نسبة إنجاز الشهر: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
     <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div></div>`;
     h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">خطة الأسبوع: من اليوم ${fd(ws)} → ${fd(we)} — مرتبة بتاريخ التنفيذ (الأقرب أولًا)، والمتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
@@ -220,6 +221,166 @@ async function pmRunSave(id,due){
   closeEdit();toast('تم تسجيل تنفيذ المهمة ✓');render();
   if(result!=='تم'&&confirm('النتيجة «'+result+'». تسجل إخطار صيانة علاجية للأصل ده؟'))goForm('notices');
 }
+/* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
+const PM_BF_FROM='2026-01-01';
+const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
+/* ====== فنيّو الخطة حسب التخصص والفترة ======
+   مفعّلين: منفّذ كل تنفيذ بيتحدد بتخصص البند وتاريخه (PM_TECHS_ON).
+   الفترة مفتوحة لو to فاضي. */
+const PM_TECHS_ON=true;
+const PM_TECHS=[
+  {trade:'تكييف', from:'2026-01-01', to:'2026-06-30', name:'شادي'},
+  {trade:'تكييف', from:'2026-07-01', to:'',          name:'أحمد أحمد'},
+  {trade:'كهرباء', from:'2026-01-01', to:'',          name:'سعيد صالح'},
+  {trade:'سباكة',  from:'2026-01-01', to:'',          name:'أحمد عبد العليم'},
+  {trade:'غازات',  from:'2026-01-01', to:'2026-04-30', name:'أبانوب'},
+  {trade:'غازات',  from:'2026-05-01', to:'',          name:'أحمد رجب'}
+];
+/* أي نظام في الخطة بيتبع أي تخصص — اللي مش في القايمة بيفضل على منفّذه في الخطة أو فاضي */
+const PM_SYS_TRADE=[
+  [/تكييف|تكيف|تبريد/, 'تكييف'],
+  [/اللوحات الكهربائية|المولد|كهرب/, 'كهرباء'],
+  [/السباكة|الخزانات والمياه|طلمبات المياه|صرف/, 'سباكة'],
+  [/الغازات/, 'غازات']
+];
+function pmTrade(t){
+  const s=String(t.system||'')+' '+String(t.trade||'');
+  for(const [rx,k] of PM_SYS_TRADE)if(rx.test(s))return k;
+  return '';
+}
+function pmTechFor(t,d){
+  const k=pmTrade(t);if(!k)return '';
+  const day=String(d||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';
+  const hit=PM_TECHS.find(x=>x.trade===k&&day>=x.from&&(!x.to||day<=x.to));
+  return hit?hit.name:'';
+}
+/* منفّذ التنفيذ: فني التخصص لو مفعّلين، وإلا اللي البند مسجّل بيه في الخطة (شركة/داخلي)، وفاضي لو مفيش */
+const pmBfBy=(t,d)=>{
+  if(PM_TECHS_ON){const n=pmTechFor(t,d);if(n)return n}
+  if(t.executor==='شركة')return (pmVend(t.vendorId)||{}).name||'';
+  return String(t.executor||'').trim();
+};
+/* تطبيق أسماء الفنيين على الدفعة المسجلة بالفعل (بتحسب لكل سطر بتاريخه) */
+async function pmTechApply(){
+  if(!PM_TECHS_ON){alert('أسماء الفنيين لسه مش مفعّلة');return}
+  const bf=pmBfInfo();if(!bf||!bf.batch){alert('مفيش ملء مسجل');return}
+  const rs=taskRuns.filter(r=>r.bf===bf.batch);
+  if(!rs.length){alert('مفيش تنفيذات في الدفعة دي');return}
+  if(!confirm('تطبيق أسماء الفنيين على '+rs.length+' تنفيذ مسجلين بأثر رجعي؟ (بيتحدد لكل تنفيذ حسب تخصصه وتاريخه)'))return;
+  let n=0,skip=0;
+  window.NOLOG=true;
+  for(let i=0;i<rs.length;i+=15){
+    await Promise.all(rs.slice(i,i+15).map(r=>{
+      const t=tasks.find(x=>x.id===r.taskId);
+      const nm=t?pmTechFor(t,r.doneAt||r.due):'';
+      if(!nm||r.by===nm){skip++;return Promise.resolve()}
+      return db.collection('taskRuns').doc(r.id).update({by:nm}).then(()=>{r.by=nm;n++}).catch(()=>{});
+    }));
+  }
+  window.NOLOG=false;
+  pmBfAudit('تطبيق أسماء الفنيين','تحديث منفّذ '+n+' تنفيذ في الدفعة '+bf.batch+' حسب التخصص والفترة'+(skip?' — اتخطى '+skip:''));
+  toast('تم تحديث '+n+' تنفيذ بأسماء الفنيين ✓');render();
+}
+/* كل الاستحقاقات من 1 يناير 2026 لحد النهاردة، اللي لسه من غير تنفيذ مسجل */
+function pmBfPlan(){
+  const today=pmToday(),from=PM_BF_FROM;
+  const have=new Set(taskRuns.map(r=>r.taskId+'|'+String(r.doneAt||'').slice(0,10)));
+  const out=[];
+  tasks.filter(t=>t.active!==false&&t.status!=='موقوف').forEach(t=>{
+    /* الاستحقاقات بتتحسب من 1 يناير 2026 لكل بند نشط؛ البند اللي لسه مبدأش بعد بيتخطى */
+    const st=String(t.start||'').slice(0,10);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>today)return;
+    let d=from;
+    let guard=0;
+    while(d&&d<=today&&guard++<2000){
+      if(!have.has(t.id+'|'+d))out.push({t,d});
+      d=pmNext(d,t.freq,t.everyN);
+    }
+  });
+  return out;
+}
+function pmBfAudit(action,label,ch){
+  try{db.collection('auditLog').doc('a'+Date.now()+Math.random().toString(36).slice(2,6)).set({at:new Date().toISOString(),by:window.USER_EMAIL||'',col:'taskRuns',id:'',label:label,action:action,ch:ch||null})}catch(e){}
+}
+function pmBfDlg(){
+  if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))){alert('الملء الجماعي متاح لحساب مدير الصيانة بس');return}
+  const plan=pmBfPlan(),n=plan.length,tn=new Set(plan.map(x=>x.t.id)).size;
+  const f=plan.length?plan[0].d:'',l=plan.length?plan[plan.length-1].d:'';
+  const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML=`<div class="card" style="max-width:560px;width:100%">
+  <b>ملء بنود الخطة الوقائية كمنفّذة</b>
+  <div class="msg" style="margin:8px 0">هيتم تسجيل تنفيذ لكل بند من بنود الخطة النشطة من <b>${fd(PM_BF_FROM)}</b> لحد <b>${fd(pmToday())}</b>، و<b>تاريخ التنفيذ = تاريخ استحقاق البند</b>، والمنفّذ = منفّذ البند في الخطة (داخلي أو الشركة).</div>
+  <table style="margin:8px 0"><tr><th>عدد البنود</th><th>عدد التنفيذات</th><th>الفترة</th></tr>
+  <tr><td><b>${tn}</b></td><td><b>${n}</b></td><td>${n?fd(f)+' → '+fd(l):'—'}</td></tr></table>
+  <div class="msg">الاستحقاقات محسوبة من ${fd(PM_BF_FROM)} لكل بند نشط (البند اللي لسه مبدأش بيتخطى)، والتنفيذات اللي معمولة قبل كده مش هتتكرر — اللي بيتسجل هو الناقص بس.</div>
+  ${PM_TECHS_ON?`<div class="msg">منفّذ كل تنفيذ بيتحدد حسب تخصص البند وتاريخه: ${PM_TECHS.map(x=>esc(x.name)+' ('+esc(x.trade)+' من '+fd(x.from)+(x.to?' لـ '+fd(x.to):' لحد دلوقتي')+')').join(' · ')}</div>`:''}
+  <div class="s-warn" style="padding:8px;border-radius:8px;margin:8px 0;font-size:13px">كل تنفيذ هيترقّم في السجل بأنه <b>تسجيل بأثر رجعي — دفعة واحدة</b>، يعني هيبان واضح إنه اتسجل مرة واحدة مش واحد ورا التاني. وقبل أي كتابة هيتم تنزيل نسخة احتياطية من كل البيانات.</div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end">
+    <button class="btn" ${n?'':'disabled'} onclick="pmBfRun()">${n?'ابدأ (نسخة احتياطية ثم تسجيل '+n+' تنفيذ)':'مفيش حاجة تتسجل'}</button>
+    <button class="btn alt" onclick="document.getElementById('mdb').remove()">إلغاء</button></div>
+  </div>`;
+  document.body.appendChild(d);
+}
+async function pmBfRun(){
+  const plan=pmBfPlan();
+  if(!plan.length){alert('مفيش تنفيذات ناقصة');return}
+  /* ١) نسخة احتياطية قبل أي كتابة */
+  try{
+    const bd=bkData();
+    dl('نسخة_احتياطية_قبل_ملء_الخطة_'+ymd(new Date())+'.json',new Blob([JSON.stringify(bd)],{type:'application/json'}));
+    try{localStorage.setItem('lastBackup',ymd(new Date()))}catch(e){}
+  }catch(e){alert('مش هينفع نكمل من غير نسخة احتياطية: '+(e&&e.message||e));return}
+  const batch='bf'+Date.now();
+  const note='⏪ تسجيل بأثر رجعي — دفعة واحدة (ملء الخطة من '+PM_BF_FROM+' لحد '+pmToday()+')';
+  const box=document.getElementById('mdb');
+  if(box)box.querySelector('.row').innerHTML='<span class="msg" id="bfp">جاري التسجيل… 0 / '+plan.length+'</span>';
+  let done=0;
+  const CH=15;
+  window.NOLOG=true;   /* سطر واحد في سجل التعديلات للدفعة كلها بدل مئات السطور */
+  for(let i=0;i<plan.length;i+=CH){
+    const part=plan.slice(i,i+CH);
+    await Promise.all(part.map(({t,d})=>{
+      const rid='tr'+Date.now()+'-'+DEV+'-'+Math.random().toString(36).slice(2,6);
+      const o={taskId:t.id,due:d,doneAt:d,by:pmBfBy(t,d),result:'تم',values:{},note,bf:batch,at:new Date().toISOString()};
+      taskRuns.unshift({id:rid,...o});
+      return db.collection('taskRuns').doc(rid).set(o).catch(()=>{});
+    }));
+    done+=part.length;
+    const p=document.getElementById('bfp');if(p)p.textContent='جاري التسجيل… '+done+' / '+plan.length;
+  }
+  window.NOLOG=false;
+  await saveSet('pmBackfill',{batch,from:PM_BF_FROM,to:pmToday(),count:plan.length,tasks:new Set(plan.map(x=>x.t.id)).size,at:new Date().toISOString(),by:window.USER_EMAIL||''});
+  pmBfAudit('ملء بأثر رجعي','ملء الخطة كمنفّذة: '+plan.length+' تنفيذ من '+PM_BF_FROM+' إلى '+pmToday()+' ('+new Set(plan.map(x=>x.t.id)).size+' بند) — الدفعة '+batch);
+  const b=document.getElementById('mdb');if(b)b.remove();
+  toast('تم تسجيل '+plan.length+' تنفيذ ✓');render();
+}
+async function pmBfUndo(){
+  const bf=pmBfInfo();if(!bf){alert('مفيش ملء مسجل');return}
+  const rs=taskRuns.filter(r=>r.bf===bf.batch);
+  if(!confirm('تراجع عن الملء: هيتم حذف '+rs.length+' تنفيذ اتسجلوا في الدفعة دي ('+fd(bf.from)+' → '+fd(bf.to)+')؟\nالتنفيذات اللي كانت مسجلة قبل كده مش هتتأثر.'))return;
+  window.NOLOG=true;
+  for(let i=0;i<rs.length;i+=15){
+    await Promise.all(rs.slice(i,i+15).map(r=>db.collection('taskRuns').doc(r.id).delete().catch(()=>{})));
+  }
+  window.NOLOG=false;
+  const ids=new Set(rs.map(r=>r.id));
+  taskRuns=taskRuns.filter(r=>!ids.has(r.id));
+  await saveSet('pmBackfill',{batch:'',from:'',to:'',count:0,tasks:0,undoneAt:new Date().toISOString(),undoneBy:window.USER_EMAIL||''});
+  pmBfAudit('تراجع عن ملء بأثر رجعي','حذف '+rs.length+' تنفيذ اتسجلوا بأثر رجعي للفترة '+bf.from+' → '+bf.to+' (الدفعة '+bf.batch+')');
+  toast('تم التراجع وحذف '+rs.length+' تنفيذ');render();
+}
+function pmBfCard(){
+  const bf=pmBfInfo(),live=bf&&bf.batch;
+  if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL)))return '';
+  if(live){
+    const n=taskRuns.filter(r=>r.bf===bf.batch).length;
+    return `<div class="card"><b>ملء الخطة كمنفّذة — مسجل</b><div class="msg">اتسجل ${n} تنفيذ بأثر رجعي للفترة ${fd(bf.from)} → ${fd(bf.to)} بتاريخ ${fd(String(bf.at||'').slice(0,10))}${bf.by?' بواسطة '+esc(bf.by):''}. كل تنفيذ منها متعلم في السجل إنه «تسجيل بأثر رجعي — دفعة واحدة».</div>
+    <div class="row" style="margin-top:8px">${PM_TECHS_ON?'<button class="btn alt" onclick="pmTechApply()">تطبيق أسماء الفنيين على التنفيذات دي</button>':''}<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmBfUndo()">تراجع عن الملء (حذف ${n} تنفيذ)</button></div></div>`;
+  }
+  return `<div class="card"><b>ملء الخطة كمنفّذة (بأثر رجعي)</b><div class="msg">لتسجيل كل بنود الخطة النشطة كمنفّذة من ${fd(PM_BF_FROM)} لحد النهاردة، بتاريخ استحقاق كل بند ومنفّذه في الخطة. بتاخد نسخة احتياطية الأول وبتوريك الأرقام قبل أي كتابة، وتقدر تتراجع عنها.</div>
+  <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmBfDlg()">مراجعة الأرقام والبدء</button></div></div>`;
+}
 function pmHistory(id){
   const t=tasks.find(x=>x.id===id);if(!t)return;
   const rs=taskRuns.filter(r=>r.taskId===id).sort((a,b)=>String(b.doneAt||'').localeCompare(String(a.doneAt||'')));
@@ -289,7 +450,7 @@ async function pmSeed(){
 }
 function pmExport(){
   const wb=XLSX.utils.book_new();
-  const ws=XLSX.utils.json_to_sheet(tasks.map(t=>{const i=pmInfo(t);return{الكود:t.code,النظام:t.system,الأصل:t.assetCode,المهمة:t.task,التكرار:t.freq,كل:t.everyN,المعيار:t.std,المنفّذ:t.executor,الشركة:(pmVend(t.vendorId)||{}).name||'',الزمن:t.estMin,'بند الخطة':t.planRef,المصدر:t.source,الحالة:t.status||'نشط','آخر تنفيذ':i.last?i.last.doneAt:'',الاستحقاق:i.due}}));
+  const ws=XLSX.utils.json_to_sheet(tasks.map(t=>{const i=pmInfo(t);return{الكود:t.code,النظام:t.system,الأصل:t.assetCode,المهمة:t.task,التكرار:t.freq,كل:t.everyN,المعيار:t.std,'الفني (حسب التخصص والتاريخ)':pmTechFor(t,i.due)||'',المنفّذ:t.executor,الشركة:(pmVend(t.vendorId)||{}).name||'',الزمن:t.estMin,'بند الخطة':t.planRef,المصدر:t.source,الحالة:t.status||'نشط','آخر تنفيذ':i.last?i.last.doneAt:'',الاستحقاق:i.due}}));
   XLSX.utils.book_append_sheet(wb,ws,'المهام الوقائية');
   const ws2=XLSX.utils.json_to_sheet(taskRuns.map(r=>{const t=tasks.find(x=>x.id===r.taskId)||{};return{الكود:t.code||'',المهمة:t.task||'',الاستحقاق:r.due,التاريخ:r.doneAt,المنفّذ:r.by,النتيجة:r.result,القيم:Object.entries(r.values||{}).map(([k,v])=>k+': '+v).join(' | '),ملاحظات:r.note}}));
   XLSX.utils.book_append_sheet(wb,ws2,'سجل التنفيذ');
