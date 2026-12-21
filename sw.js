@@ -1,8 +1,8 @@
 /* Service Worker – برنامج الصيانة (تشغيل بدون إنترنت) */
-const V = 'maint-v75';
+const V = 'maint-v76';
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const PRE = [
-  './', 'index.html', 'style.css', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'sign.png',
+  './', 'index.html', 'style.css', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
   'js/firebase-layer.js', 'js/core.js', 'js/users.js', 'js/app.js', 'js/round.js', 'js/notices.js', 'js/purchases.js', 'js/reports.js', 'js/edit.js', 'js/daily-report.js', 'js/sla.js', 'js/backup.js', 'js/pr-form.js', 'js/inbox.js', 'js/audit.js', 'js/assets-base.js', 'js/assets-locations.js', 'js/assets-dashboard.js', 'js/assets-ops.js', 'js/assets-registry.js', 'js/assets-import.js', 'js/assets-ac.js', 'js/assets-matrix.js', 'js/assets-unified.js', 'js/assets-extra.js', 'js/attachments.js', 'js/pm-seed.js', 'js/pm.js', 'js/readings.js', 'js/vendors.js', 'js/emergency.js', 'js/docs.js', 'js/kpi.js', 'js/pm-forms.js','js/pm-print.js','js/pm-plan.js', 'js/stock.js', 'js/print.js', 'js/jobsheets.js', 'js/attendance.js', 'js/inputs.js', 'js/sync.js', 'js/boot.js',
   FB + 'firebase-app.js', FB + 'firebase-firestore.js', FB + 'firebase-auth.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
@@ -19,6 +19,8 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k))))
+      .then(() => caches.open(V))
+      .then(c => Promise.all(['sign.png', './sign.png'].map(u => c.delete(u)).concat([c.delete('/sign.png')])))  /* شيل أي نسخة قديمة من صورة التوقيع */
       .then(() => self.clients.claim())
   );
 });
