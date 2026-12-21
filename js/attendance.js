@@ -2,22 +2,38 @@
 /* كل مستخدم له سجلاته هو بس: مفتاح الوثيقة = إيميل المستخدم + '__' + التاريخ.
    جدول العمل لكل مستخدم بيتخزن في نفس المجموعة في وثيقة إيميله + '__sched'.
    القياسي الأسبوعي 48 ساعة افتراضيًا (قابل للتعديل لكل مستخدم)، وأي ساعة فوقه أوفرتايم بالساعات. */
-const ATT={permMin:120,permMax:2,startDay:21};
+const ATT={permMin:120,permMax:2,startDay:21};/* قيم افتراضية عامة — الإعداد الفعلي بقى لكل مستخدم */
 const ATT_TYPES=[['work','دوام'],['leave','إجازة'],['holiday','عطلة رسمية']];
 const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 /* ترتيب الأسبوع المصري: السبت → الجمعة */
 const WK=[6,0,1,2,3,4,5];
 /* الجدول الافتراضي (قابل للتعديل لكل مستخدم): السبت→الثلاثاء 8 ساعات، الجمعة 24، الأربع والخميس إجازة */
-const ATT_DEF={std:48,days:{6:{h:8},0:{h:8},1:{h:8},2:{h:8},3:{h:0,off:true},4:{h:0,off:true},5:{h:24}}};
+/* الافتراضي للحسابات العادية: السبت→الثلاثاء 8 · الجمعة 24 · الأربع والخميس إجازة · الشهر من 1 */
+const ATT_DEF={std:48,days:{6:{h:8},0:{h:8},1:{h:8},2:{h:8},3:{h:0,off:true},4:{h:0,off:true},5:{h:24}},startDay:1,permMax:2,permMin:120};
+/* افتراضي حساب المدير: الأحد→الخميس 8 · الجمعة والسبت إجازة · الشهر من 21 · إذنين كل واحد ساعتين */
+const ATT_DEF_ADMIN={std:40,days:{0:{h:8},1:{h:8},2:{h:8},3:{h:8},4:{h:8},5:{h:0,off:true},6:{h:0,off:true}},startDay:21,permMax:2,permMin:120};
+const attDefFor=u=>(window.isAdminEmail&&window.isAdminEmail(u))?ATT_DEF_ADMIN:ATT_DEF;
 const LEG='__old';
-let attendance=[],attM=attPer(ymd(new Date())),attUser='';
+let attendance=[],attM='',attMUser=null,attUser='';
 const myEmail=()=>String(window.USER_EMAIL||'local').toLowerCase();
 const isAdm=()=>window.ROLE==='admin';
 const attCur=()=>attUser||myEmail();
 const attKey=(d,u)=>u+'__'+d;
 const attSchedKey=u=>u+'__sched';
-function attPer(d){const [y,m,dd]=d.split('-').map(Number),t=new Date(y,m-1+(dd>=ATT.startDay?1:0),1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')}
-function attRange(p){const [y,m]=p.split('-').map(Number);return[ymd(new Date(y,m-2,ATT.startDay)),ymd(new Date(y,m-1,ATT.startDay-1))]}
+function attPer(d,u){
+  const sd=attSchedOf(u||attCur()).startDay||1;
+  const [y,m,dd]=d.split('-').map(Number);
+  if(sd<=1)return y+'-'+String(m).padStart(2,'0');
+  const t=new Date(y,m-1+(dd>=sd?1:0),1);
+  return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');
+}
+function attRange(p,u){
+  const sd=attSchedOf(u||attCur()).startDay||1;
+  const [y,m]=p.split('-').map(Number);
+  if(sd<=1)return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))];
+  return[ymd(new Date(y,m-2,sd)),ymd(new Date(y,m-1,sd-1))];
+}
+function attMFor(){if(attMUser!==attCur()){attMUser=attCur();attM=attPer(ymd(new Date()),attCur())}return attM}
 const hm=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?(+m[1])*60+(+m[2]):null};
 const t12=t=>{const n=hm(t);if(n===null)return '—';const h=Math.floor(n/60),m=n%60;return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'ص':'م')};
 const t12n=n=>t12(String(Math.floor((n%1440)/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'));
@@ -28,10 +44,14 @@ const hhmm=n=>String(Math.floor((n%1440)/60)).padStart(2,'0')+':'+String(n%60).p
 
 /* ---------- جدول العمل ---------- */
 function attSchedOf(u){
-  const r=attendance.find(x=>x.id===attSchedKey(u));
+  const def=attDefFor(u),r=attendance.find(x=>x.id===attSchedKey(u));
   const d=(r&&r.days)||{},days={};
-  WK.forEach(k=>{const v=d[k]||d[String(k)];days[k]=v?{h:+v.h||0,off:!!v.off}:(ATT_DEF.days[k]||{h:0,off:true})});
-  return{std:(r&&+r.std)||ATT_DEF.std,days,set:!!r};
+  WK.forEach(k=>{const v=d[k]||d[String(k)];days[k]=v?{h:+v.h||0,off:!!v.off}:(def.days[k]||{h:0,off:true})});
+  return{std:(r&&+r.std)||def.std,days,
+    startDay:(r&&+r.startDay)||def.startDay,
+    permMax:(r&&r.permMax!=null&&r.permMax!=='')?+r.permMax:def.permMax,
+    permMin:(r&&r.permMin!=null&&r.permMin!=='')?+r.permMin:def.permMin,
+    set:!!r};
 }
 const attDayMin=(s,dow)=>{const v=s.days[dow];return (!v||v.off)?0:(+v.h||0)*60};
 const attSchedName=u=>{const r=attendance.find(x=>x.id===attSchedKey(u));return (r&&r.by)||''};
@@ -54,7 +74,7 @@ function attCalc(d,r,u){
   const sched=attSchedOf(u),dow=new Date(d+'T12:00:00').getDay(),off=attDayMin(sched,dow)===0;
   const type=(r&&r.type)||'work',perm=type==='work'?(+(r&&r.perm)||0):0;
   const a=r?hm(r.in):null,b=r?hm(r.out):null;
-  const req=type==='work'&&!off?attDayMin(sched,dow)-ATT.permMin*perm:0;
+  const req=type==='work'&&!off?Math.max(0,attDayMin(sched,dow)-sched.permMin*perm):0;
   const exp=type==='work'&&a!==null&&!off?a+req:null;
   let worked=null;
   if(type==='work'&&a!==null&&b!==null){worked=b-a;if(worked<=0)worked+=1440}
@@ -90,13 +110,13 @@ function attWeeks(n,u){
 /* ---------- الشهر ---------- */
 function attMonth(m,u){
   u=u||attCur();
-  const [s0,e0]=attRange(m),today=ymd(new Date()),days=[];
+  const [s0,e0]=attRange(m,u),today=ymd(new Date()),days=[];
   for(const t=new Date(s0+'T12:00:00');;t.setDate(t.getDate()+1)){const d=ymd(t);if(d>e0||d>today)break;days.push(attCalc(d,attRecOf(u,d),u))}
   const first=attRecs(u).map(attDateOf).sort()[0];
   days.forEach(x=>{if(x.st==='غير مسجّل'&&(!first||x.d<first))x.st='قبل بدء التسجيل'});
   const done=days.filter(x=>x.worked!==null);
   const worked=done.reduce((s,x)=>s+x.worked,0),req=done.reduce((s,x)=>s+x.req,0);
-  const permUsed=attRecs(u).filter(x=>attPer(attDateOf(x))===m&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
+  const permUsed=attRecs(u).filter(x=>attPer(attDateOf(x),u)===m&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
   return{days,done:done.length,worked,req,net:worked-req,permUsed,
     missing:days.filter(x=>x.st==='غير مسجّل').length,incomplete:days.filter(x=>x.st==='انصراف ناقص').length};
 }
@@ -109,8 +129,9 @@ async function attSet(d,k,v){
   delete o.id;
   if(k==='perm'){
     v=+v||0;
-    const used=attRecs(u).filter(x=>x.id!==attId(u,d)&&attPer(attDateOf(x))===attPer(d)&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
-    if(used+v>ATT.permMax){alert('مسموح بـ '+ATT.permMax+' إذن في الشهر (من 21 لـ 20) (كل إذن '+(ATT.permMin/60)+' ساعة). المستخدم قبل كده '+used+'.');return render()}
+    const sc=attSchedOf(u);
+    const used=attRecs(u).filter(x=>x.id!==attId(u,d)&&attPer(attDateOf(x),u)===attPer(d,u)&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
+    if(used+v>sc.permMax){alert('مسموح بـ '+sc.permMax+' إذن في الشهر (من '+sc.startDay+' لـ '+(sc.startDay-1||'آخر الشهر')+') (كل إذن '+(sc.permMin/60)+' ساعة). المستخدم قبل كده '+used+'.');return render()}
   }
   o[k]=v;
   if(k==='type'&&v!=='work')o.perm=0;
@@ -146,14 +167,17 @@ async function attSchedSave(){
     days[k]=off?{h:0,off:true}:{h:Math.max(0,Math.min(24,h)),off:false};
   }
   const std=+(document.getElementById('sch_std')||{}).value||48;
-  const o={kind:'sched',user:u,std:Math.max(0,Math.min(168,std)),days,by:myEmail(),at:new Date().toISOString()};
+  const sd=Math.max(1,Math.min(28,+(document.getElementById('sch_sd')||{}).value||1));
+  const pmax=Math.max(0,Math.min(10,+(document.getElementById('sch_pmax')||{}).value||0));
+  const pmin=Math.round(Math.max(0,Math.min(8,+(document.getElementById('sch_pmin')||{}).value||2))*60);
+  const o={kind:'sched',user:u,std:Math.max(0,Math.min(168,std)),startDay:sd,permMax:pmax,permMin:pmin,days,by:myEmail(),at:new Date().toISOString()};
   const id=attSchedKey(u),i=attendance.findIndex(x=>x.id===id),rec={id,...o};
   if(i>=0)attendance[i]=rec;else attendance.push(rec);
   await db.collection('attendance').doc(id).set(o);
   toast('تم حفظ جدول العمل ✓');render();
 }
 function attUserSel(v){attUser=v;render()}
-function attGo(n){const [y,m]=attM.split('-').map(Number),d=new Date(y,m-1+n,1);attM=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
+function attGo(n){const [y,m]=attMFor().split('-').map(Number),d=new Date(y,m-1+n,1);attM=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
 
 /* العدّاد الحي للمتبقي */
 function attLeftTxt(c){
@@ -239,8 +263,8 @@ function attTodayCard(){
   if(attCur()===LEG)return `<div class="card"><b>النهاردة: ${DAYS[new Date().getDay()]} ${dFmt(ymd(new Date()))}</b>
     <div class="msg">انت في وضع «سجلي القديم» — التسجيل الجديد بيتعمل من سجلك الحالي، والسجل القديم للعرض والتعديل بس.</div>
     <div class="row" style="margin-top:6px"><button class="btn" onclick="attUserSel('${myEmail()}')">افتح سجلي الحالي</button></div></div>`;
-  const d=ymd(new Date()),r=attRec(d),c=attCalc(d,r),mo=attMonth(attPer(d));
-  const left=ATT.permMax-mo.permUsed,ed=attCanEdit();
+  const d=ymd(new Date()),r=attRec(d),c=attCalc(d,r),sc=attSchedOf(attCur()),mo=attMonth(attPer(d,attCur()));
+  const left=sc.permMax-mo.permUsed,ed=attCanEdit();
   const tm=ed?'<label>الوقت (سيبه فاضي = الوقت الحالي)<input type="time" id="ni_atime"></label>':'';
   let body;
   if(!ed)body=`<div class="msg">${c.worked!==null?'حضور '+t12(r.in)+' · انصراف '+t12(r.out)+' · المدة <bdi dir="ltr">'+dur(c.worked)+'</bdi>':'مفيش تسجيل النهاردة'}</div>`;
@@ -251,11 +275,19 @@ function attTodayCard(){
     <div class="row">${tm}<button class="btn" onclick="attNow('out')">🚪 تسجيل الانصراف</button></div>`;
   else body=`<div class="grid"><div class="k">الحضور<b>${t12(r.in)}</b></div><div class="k">الانصراف<b>${t12(r.out)}</b></div><div class="k">المدة الفعلية<b dir="ltr">${dur(c.worked)}</b></div><div class="k ${c.diff>=0?'s-ok':'s-bad'}">الفرق عن المطلوب<b>${sdur(c.diff)}</b></div></div>
     <div class="row" style="margin-top:8px">${tm}<button class="btn alt" onclick="attNow('out')">تعديل الانصراف</button></div>`;
-  const pe=ed&&c.type==='work'?`<div class="row" style="margin-top:8px"><label>أذونات النهاردة<select onchange="attSet('${d}','perm',this.value)">${[0,1,2].map(i=>`<option value="${i}" ${c.perm===i?'selected':''}>${i===0?'بدون إذن':i===1?'إذن واحد (ساعتين)':'إذنين (4 ساعات)'}</option>`).join('')}</select></label></div>`:'';
+  const pvals=[...new Set([0,1,2,sc.permMax].filter(x=>x>=0))].sort((a,b)=>a-b);
+  const pe=ed&&c.type==='work'?`<div class="row" style="margin-top:8px"><label>أذونات النهاردة<select onchange="attSet('${d}','perm',this.value)">${pvals.map(i=>`<option value="${i}" ${c.perm===i?'selected':''}>${i===0?'بدون إذن':(i+' إذن ('+(i*sc.permMin/60)+' ساعة)')}</option>`).join('')}</select></label></div>`:'';
+  const hol=ed?`<div class="row" style="margin-top:6px"><button class="btn alt" onclick="attSet('${d}','type','holiday')">🏖️ علّم النهاردة عطلة رسمية</button>${c.type==='holiday'?`<button class="btn alt" onclick="attSet('${d}','type','work')">إلغاء العطلة</button>`:''}</div>`:'';
   return `<div class="card"><b>النهاردة: ${DAYS[new Date().getDay()]} ${dFmt(d)}</b>
     <div style="margin-top:8px">${body}</div>${pe}
-    <div class="msg" style="margin-top:6px">المطلوب النهاردة: ${c.off?'إجازة':dur(attDayMin(attSchedOf(attCur()),c.dow))+' ساعة'} · الأذونات المتبقية هذا الشهر (من 21 لـ 20): ${left} من ${ATT.permMax}</div>
+    <div class="msg" style="margin-top:6px">المطلوب النهاردة: ${c.off?'إجازة':dur(attDayMin(sc,c.dow))+' ساعة'} · الأذونات: مستخدم ${mo.permUsed} من ${sc.permMax} · المتبقي ${left} · كل إذن ${sc.permMin/60} ساعة · الشهر من ${sc.startDay} لـ ${(sc.startDay-1)||'آخر الشهر'}</div>
+    ${hol}
     </div>`;
+}
+function attDefTxt(u){
+  const d=attDefFor(u),on=WK.filter(k=>{const v=d.days[k];return v&&!v.off&&+v.h}).map(k=>DAYS[k]+' '+d.days[k].h+' س');
+  const off=WK.filter(k=>{const v=d.days[k];return !v||v.off||!+v.h}).map(k=>DAYS[k]);
+  return on.join(' · ')+(off.length?' · إجازة: '+off.join(' و'):'')+' · الشهر من '+d.startDay+' · '+d.permMax+' إذن × '+(d.permMin/60)+' ساعة';
 }
 function attSchedCard(){
   if(attCur()===LEG)return '';
@@ -267,8 +299,12 @@ function attSchedCard(){
   return `<div class="card"><b>جدول العمل الأسبوعي</b>
   <div class="msg">الجدول ده بيحدد الأيام اللي بتشتغل فيها وعدد ساعات كل يوم. أي يوم مش عليه ساعات = إجازة.</div>
   <div style="margin-top:6px">${rows}</div>
-  <div class="row" style="margin-top:8px"><label>القياسي الأسبوعي (ساعة)<input type="number" id="sch_std" min="0" max="168" step="1" value="${s.std}" ${ed?'':'disabled'}></label>${ed?`<button class="btn" onclick="attSchedSave()">حفظ الجدول</button>`:''}</div>
-  <div class="msg">${s.set?'الجدول محفوظ'+(attSchedName(u)?' — آخر تعديل: '+esc(attSchedName(u)):''):'لسه على الجدول الافتراضي (السبت→الثلاثاء 8 ساعات · الجمعة 24 · الأربع والخميس إجازة)'}</div>
+  <div class="sch" style="grid-template-columns:1fr 1fr"><label>القياسي الأسبوعي (ساعة)<input type="number" id="sch_std" min="0" max="168" step="1" value="${s.std}" ${ed?'':'disabled'}></label>
+    <label>الشهر يبدأ يوم<input type="number" id="sch_sd" min="1" max="28" step="1" value="${s.startDay}" ${ed?'':'disabled'}></label></div>
+  <div class="sch" style="grid-template-columns:1fr 1fr"><label>عدد الأذونات في الشهر<input type="number" id="sch_pmax" min="0" max="10" step="1" value="${s.permMax}" ${ed?'':'disabled'}></label>
+    <label>ساعات الإذن الواحد<input type="number" id="sch_pmin" min="0" max="8" step="0.5" value="${s.permMin/60}" ${ed?'':'disabled'}></label></div>
+  <div class="row" style="margin-top:8px">${ed?`<button class="btn" onclick="attSchedSave()">حفظ الإعدادات والجدول</button>`:''}</div>
+  <div class="msg">${s.set?'الإعدادات محفوظة'+(attSchedName(u)?' — آخر تعديل: '+esc(attSchedName(u)):''):'لسه على الافتراضي: '+attDefTxt(u)}</div>
   </div>`;
 }
 
@@ -305,7 +341,7 @@ async function attBulk(){
     for(const x of days){
       let out=tin2min(tin)+x.m;
       const o={type:'work',date:x.d,...(u===LEG?{}:{user:u}),in:tin,out:hhmm(out),perm:0};
-      if(x.d===pd){o.perm=1;o.out=hhmm(tin2min(tin)+x.m-ATT.permMin);o.note='إذن خروج مبكر ساعتين'}
+      if(x.d===pd){o.perm=1;o.out=hhmm(tin2min(tin)+x.m-attSchedOf(u).permMin);o.note='إذن خروج مبكر'}
       const id=attId(u,x.d),i=attendance.findIndex(z=>z.id===id),rec={id,...o};
       await db.collection('attendance').doc(id).set(o);
       if(i>=0)attendance[i]=rec;else attendance.push(rec);
@@ -317,7 +353,7 @@ async function attBulk(){
 const tin2min=t=>{const n=hm(t);return n===null?0:n};
 function attBulkCard(){
   if(!attCanEdit()||attCur()===LEG)return '';
-  const [rs,re]=attRange(attM),y=new Date();y.setDate(y.getDate()-1);
+  const [rs,re]=attRange(attMFor(),attCur()),y=new Date();y.setDate(y.getDate()-1);
   const to=ymd(y)<re?ymd(y):re;
   return `<div class="card"><b>تسجيل أيام سابقة دفعة واحدة</b>
   <div class="msg">الانصراف بيتحسب تلقائي من جدول المستخدم (مثلاً الجمعة 24 ساعة).</div>
@@ -331,7 +367,7 @@ function attBulkCard(){
 }
 
 function vAtt(){
-  const u=attCur(),mo=attMonth(attM,u),[Y,M]=attM.split('-').map(Number),[rs,re]=attRange(attM);
+  const u=attCur(),M0=attMFor(),mo=attMonth(M0,u),[Y,M]=M0.split('-').map(Number),[rs,re]=attRange(M0,u),sc=attSchedOf(u);
   const k=(l,v,c='')=>`<div class="k ${c}">${l}<b>${v}</b></div>`;
   const ed=attCanEdit();
   const rows=[...mo.days].reverse().map(x=>{
@@ -350,18 +386,18 @@ function vAtt(){
   return `<div class="card"><b>الحضور والانصراف</b><div class="msg">كل مستخدم له سجله هو — مش بتشوف غير سجلك انت.</div>${attUserBar()}</div>`
   +attLegacyCard()+attTodayCard()+attSchedCard()+attWeekCard()+attBulkCard()
   +`<div class="card" id="att_month"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
-  <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+ATT.permMax,mo.permUsed>=ATT.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
+  <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+sc.permMax,mo.permUsed>=sc.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
   </div>
   <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="13">لا توجد أيام في هذه الفترة لحد دلوقتي</td></tr>'}</table></div>`;
 }
 function attExport(){
   if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
-  const u=attCur(),mo=attMonth(attM,u);
+  const u=attCur(),M0=attMFor(),mo=attMonth(M0,u);
   const rows=mo.days.map(x=>{const r=attRecOf(u,x.d)||{};return{'التاريخ':dFmt(x.d),'اليوم':DAYS[x.dow],'النوع':(ATT_TYPES.find(t=>t[0]===x.type)||[])[1],'الحضور':r.in||'','الانصراف':r.out||'','عدد الأذونات':x.perm,'المطلوب':x.req?dur(x.req):'','الانصراف المتوقع':x.exp!==null?hhmm(x.exp):'','المدة الفعلية':x.worked!==null?dur(x.worked):'','الفرق (دقيقة)':x.diff!==null?x.diff:'','الحالة':x.st,'ملاحظات':r.note||''}});
   rows.push({'التاريخ':'الإجمالي','المدة الفعلية':dur(mo.worked),'الفرق (دقيقة)':mo.net,'عدد الأذونات':mo.permUsed,'ملاحظات':'المطلوب '+dur(mo.req)});
   const ws=XLSX.utils.json_to_sheet(rows);ws['!cols']=[{wch:12},{wch:10},{wch:12},{wch:10},{wch:10},{wch:12},{wch:10},{wch:16},{wch:14},{wch:14},{wch:16},{wch:28}];ws['!views']=[{rightToLeft:true}];
   const wr=attWeeks(8,u).map(x=>({'من':dFmt(x.s0),'إلى':dFmt(x.s1),'ساعات العمل':dur(x.worked),'القياسي':dur(x.std),'أوفرتايم':dur(x.ot)}));
   const w2=XLSX.utils.json_to_sheet(wr);w2['!cols']=[{wch:12},{wch:12},{wch:14},{wch:10},{wch:12}];w2['!views']=[{rightToLeft:true}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'الحضور');XLSX.utils.book_append_sheet(wb,w2,'الأوفرتايم');
-  dl('الحضور_والانصراف_'+attM+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+  dl('الحضور_والانصراف_'+M0+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
 }
