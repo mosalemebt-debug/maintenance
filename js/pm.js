@@ -264,10 +264,10 @@ const pmBfBy=(t,d)=>{
 /* تطبيق أسماء الفنيين على الدفعة المسجلة بالفعل (بتحسب لكل سطر بتاريخه) */
 async function pmTechApply(){
   if(!PM_TECHS_ON){alert('أسماء الفنيين لسه مش مفعّلة');return}
-  const bf=pmBfInfo();if(!bf||!bf.batch){alert('مفيش ملء مسجل');return}
-  const rs=taskRuns.filter(r=>r.bf===bf.batch);
-  if(!rs.length){alert('مفيش تنفيذات في الدفعة دي');return}
-  if(!confirm('تطبيق أسماء الفنيين على '+rs.length+' تنفيذ مسجلين بأثر رجعي؟ (بيتحدد لكل تنفيذ حسب تخصصه وتاريخه)'))return;
+  /* بيشتغل على كل التنفيذات المسجلة بأثر رجعي (أي دفعة)، وبيتخطى اللي اتعدّل بإيده */
+  const rs=taskRuns.filter(r=>r.bf&&!r.byMan);
+  if(!rs.length){alert('مفيش تنفيذات مسجلة بأثر رجعي — مفيش حاجة تتغيّر');return}
+  if(!confirm('تطبيق أسماء الفنيين على '+rs.length+' تنفيذ مسجل بأثر رجعي؟ (بيتحدد لكل تنفيذ حسب تخصصه وتاريخه، والأسماء اللي كتبتها بإيدك مش هتتغيّر)'))return;
   let n=0,skip=0;
   window.NOLOG=true;
   for(let i=0;i<rs.length;i+=15){
@@ -279,7 +279,7 @@ async function pmTechApply(){
     }));
   }
   window.NOLOG=false;
-  pmBfAudit('تطبيق أسماء الفنيين','تحديث منفّذ '+n+' تنفيذ في الدفعة '+bf.batch+' حسب التخصص والفترة'+(skip?' — اتخطى '+skip:''));
+  pmBfAudit('تطبيق أسماء الفنيين','تحديث منفّذ '+n+' تنفيذ مسجل بأثر رجعي حسب التخصص والفترة'+(skip?' — اتخطى '+skip:''));
   toast('تم تحديث '+n+' تنفيذ بأسماء الفنيين ✓');render();
 }
 /* كل الاستحقاقات من 1 يناير 2026 لحد النهاردة، اللي لسه من غير تنفيذ مسجل */
@@ -416,7 +416,7 @@ async function pmRunFixSave(rid){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)){alert('اكتب تاريخ صحيح');return}
   const nb=String(g('fx_by')||'').trim();
   const patch={doneAt:nd,man:true,manAt:new Date().toISOString(),manBy:window.USER_EMAIL||''};
-  if(nb&&nb!==r.by)patch.by=nb;
+  if(nb&&nb!==r.by){patch.by=nb;patch.byMan=true}
   try{await db.collection('taskRuns').doc(r.id).update(patch)}catch(e){alert('مش قادر أحفظ على السيرفر — التصحيح هيفضل على الجهاز بس')}
   Object.assign(r,patch);
   const box=document.getElementById('mdf');if(box)box.remove();

@@ -104,6 +104,7 @@ function pmCss(){
   table.ebt-t tr.mxr td.mxb{font-size:7px;line-height:10px;vertical-align:middle}
   table.ebt-t td.pbox{height:24px;min-height:24px}
   table.ebt-t td.sg{font-size:8.5px;line-height:1.25;white-space:normal;overflow-wrap:break-word;padding:0 1px}
+  table.ebt-t td.sgm{font-size:7.5px;line-height:1.15}
   .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
@@ -302,11 +303,16 @@ function pmfPeriods(f,m,y,runs,yearText){
   const sigOf=(j)=>{const rs=hitOf(j);if(!rs.length)return '';const r=rs[0];const d=String(r.doneAt||'').slice(0,10);
     const n=techAt(d);if(n)return n;const by=String(r.by||'').trim();
     return (by&&by!=='داخلي'&&by!=='شركة')?by:''};
-  const noteOf=(j)=>{if(hitOf(j).length)return '✓';if(today&&wEnd(j)<today)return '×';return ''};
+  /* الشهري زي الأسبوعي: اسم الفني في التوقيع و✓ في الملاحظات. الـ× للشهر اللي فات من غير تنفيذ
+     (في النماذج الشهرية بس — النموذج السنوي مش مستحق كل شهر) */
+  const cadMonthly=/شهري/.test(String(f.cad||''));
+  const mEnd=j=>{const dm3=new Date(y,j+1,0).getDate();return y+'-'+pad2(j+1)+'-'+pad2(dm3)};
+  const colEnd=j=>weekly?wEnd(j):mEnd(j);
+  const noteOf=(j)=>{if(hitOf(j).length)return '✓';if(!(weekly||cadMonthly))return '';if(today&&colEnd(j)<today)return '×';return ''};
   const body=items.map((l,i)=>{
-    const dates=cols.map((c,j)=>{const rs=hitOf(j);return `<td class="box pbox">${weekly?esc(rs.length?dmOf(rs[0].doneAt):''):'&nbsp;'}</td>`}).join('');
-    const sigs=cols.map((c,j)=>weekly?`<td class="box pbox sg">${esc(sigOf(j))}</td>`:`<td class="box pbox">${hitOf(j).length?'✓':''}</td>`).join('');
-    const notes=cols.map((c,j)=>weekly?`<td class="pbox sg">${noteOf(j)}</td>`:'<td class="pbox">&nbsp;</td>').join('');
+    const dates=cols.map((c,j)=>{const rs=hitOf(j);const dv=rs.length?dmOf(rs[0].doneAt):'';return `<td class="box pbox">${dv?'<span dir="ltr" style="unicode-bidi:isolate">'+esc(dv)+'</span>':''}</td>`}).join('');
+    const sigs=cols.map((c,j)=>`<td class="box pbox sg${weekly?'':' sgm'}">${esc(sigOf(j))}</td>`).join('');
+    const notes=cols.map((c,j)=>`<td class="pbox sg${weekly?'':' sgm'}">${noteOf(j)}</td>`).join('');
     return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
