@@ -103,6 +103,7 @@ function pmCss(){
   table.ebt-t tr.mxr td.mxi{font-size:8px}
   table.ebt-t tr.mxr td.mxb{font-size:7px;line-height:10px;vertical-align:middle}
   table.ebt-t td.pbox{height:24px;min-height:24px}
+  table.ebt-t td.sg{font-size:8.5px;line-height:1.25;white-space:normal;overflow-wrap:break-word;padding:0 1px}
   .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
@@ -119,6 +120,10 @@ function pmCss(){
   .ebt-bot>div{flex:1;padding:3px 6px;font-size:8.5px}
   .ebt-bot .ebt-mid{flex:2;border-inline-start:1px solid #1f4e79;border-inline-end:1px solid #1f4e79}
   .ebt-tech b{font-size:9px}
+  .ebt-tech.ebt-wide{border:1px solid #1f4e79;border-top:0;padding:3px 6px;text-align:center}
+  .ebt-tech.ebt-wide b{display:block;margin-bottom:2px}
+  .ebt-tech.ebt-wide table{width:100%}
+  .ebt-tech.ebt-wide td{padding:6px 2px 2px}
   .ebt-tech table{border-collapse:collapse;width:100%;margin-top:6px}
   .ebt-tech td{border:0;padding:6px 2px 1px;font-size:8.5px;text-align:center}
   .ebt-f{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8px;display:flex;justify-content:space-between;direction:ltr}
@@ -236,7 +241,7 @@ function pmfNotes(f){
   const t=String(f.note),k=t.indexOf('توضع علامة (×)');
   if(k>0){
     const a=t.slice(0,k).trim(),b=t.slice(k).trim();
-    return `<div class="ebt-notes"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+    return `<div class="ebt-notes"><span>${esc(b)}</span><span>${esc(a)}</span></div>`;
   }
   return `<div class="ebt-note">${esc(t)}</div>`;
 }
@@ -281,23 +286,35 @@ function pmfPeriods(f,m,y,runs,yearText){
   const items=(f.items||[]).slice();
   const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1):runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===i+1);
   const pw=Math.max(4,Math.round((100-3-25)/cols.length));
-  const per=Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
-  const sr=Math.max(20,Math.round(per/3));
+  const per=weekly?Math.max(78,Math.floor(760/Math.max(1,items.length))):Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
+  const sr=weekly?Math.max(26,Math.min(150,Math.round(760/(3*Math.max(1,items.length))))):Math.max(20,Math.round(per/3));
   const dim=new Date(y,m,0).getDate(),pad2=v=>String(v).padStart(2,'0');
   const rng=j=>{const a=j*7+1,b=Math.min(dim,(j+1)*7);return a>dim?'':pad2(a)+'/'+pad2(m)+' – '+pad2(b)+'/'+pad2(m)};
-  const corner=weekly?('الشهر: '+MONTH_AR[m-1]+' '+y):('الشهر<br><span style="font-size:8px;font-weight:400">'+y+'</span>');
+  const corner=weekly?('<div>بنود الصيانة</div><div style="font-size:9px;font-weight:400;margin-top:2px">الشهر: '+MONTH_AR[m-1]+' '+y+'</div>'):('الشهر<br><span style="font-size:8px;font-weight:400">'+y+'</span>');
   const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${corner}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
+  const today=(typeof pmToday==='function'?pmToday():'');
+  const wEnd=j=>{const dm2=new Date(y,m,0).getDate();return y+'-'+pad2(m)+'-'+pad2(Math.min(dm2,(j+1)*7))};
+  const dmOf=v=>{const t=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(t)?t.slice(8,10)+'/'+t.slice(5,7):''};
+  const techAt=(d)=>{
+    try{if(typeof pmTechFor==='function'){const n=pmTechFor({system:String((f.unit||f.name||''))+' '+(f.fam||''),trade:f.fam||''},d);if(n)return n}}catch(e){}
+    return '';
+  };
+  const sigOf=(j)=>{const rs=hitOf(j);if(!rs.length)return '';const r=rs[0];const d=String(r.doneAt||'').slice(0,10);
+    const n=techAt(d);if(n)return n;const by=String(r.by||'').trim();
+    return (by&&by!=='داخلي'&&by!=='شركة')?by:''};
+  const noteOf=(j)=>{if(hitOf(j).length)return '✓';if(today&&wEnd(j)<today)return '×';return ''};
   const body=items.map((l,i)=>{
-    const dates=cols.map((c,j)=>`<td class="box pbox">${weekly?esc(rng(j)):'&nbsp;'}</td>`).join('');
-    const sigs=cols.map((c,j)=>`<td class="box pbox">${hitOf(j).length?'✓':''}</td>`).join('');
-    const notes=cols.map(()=>'<td class="pbox">&nbsp;</td>').join('');
+    const dates=cols.map((c,j)=>{const rs=hitOf(j);return `<td class="box pbox">${weekly?esc(rs.length?dmOf(rs[0].doneAt):''):'&nbsp;'}</td>`}).join('');
+    const sigs=cols.map((c,j)=>weekly?`<td class="box pbox sg">${esc(sigOf(j))}</td>`:`<td class="box pbox">${hitOf(j).length?'✓':''}</td>`).join('');
+    const notes=cols.map((c,j)=>weekly?`<td class="pbox sg">${noteOf(j)}</td>`:'<td class="pbox">&nbsp;</td>').join('');
     return `<tr style="height:${sr}px"><td rowspan="3">${i+1}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
-    <div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>
+    ${weekly?`<div class="ebt-tech ebt-wide">${pmfTech(f).replace(/^<div class="ebt-tech">/,'').replace(/<\/div>$/,'')}</div>${pmfNotes(f)}${pmfMgr()}`
+            :`<div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>`}
     ${pmfFoot(f)}</div></div>`;
 }
 /* مصفوفة الخطة/المتابعة: صفوف = أماكن، أعمدة = 12 شهر (زي الورقة المعتمدة) */
@@ -448,7 +465,22 @@ function pmYearAudit(year){
   const runs=(typeof taskRuns!=='undefined'?taskRuns:[]).filter(r=>String(r.doneAt||'').slice(0,4)===String(y));
   const runsNoForm=runs.filter(r=>{const t=(tasks||[]).find(x=>x.id===r.taskId);return t&&!withForm.has(t.id)});
   const months={};runs.forEach(r=>{const m=+String(r.doneAt||'').slice(5,7);if(m)months[m]=(months[m]||0)+1});
-  return {year:y,forms:forms.length,pages:pages.length,tasks:act.length,noForm,runs:runs.length,runsNoForm:runsNoForm.length,months};
+  /* مصدر كل تنفيذ شهر بشهر: دفعة الملء الجماعي / مسجل بنفسه / معدّل يدويًا بعد كده */
+  const src={};
+  runs.forEach(r=>{const m=+String(r.doneAt||'').slice(5,7);if(!m)return;const o=src[m]||(src[m]={bf:0,own:0,man:0});
+    if(r.man)o.man++;else if(r.bf)o.bf++;else o.own++});
+  return {year:y,forms:forms.length,pages:pages.length,tasks:act.length,noForm,runs:runs.length,runsNoForm:runsNoForm.length,months,src};
+}
+/* جدول مصادر البيانات شهر بشهر — للمعاينة بس ومش بيتطبع */
+function pmYearSrcTbl(a){
+  const rows=MONTH_AR.map((nm,i)=>{
+    const o=(a.src&&a.src[i+1])||{bf:0,own:0,man:0},tot=o.bf+o.own+o.man;
+    const c=v=>v?v:'<span style="color:#98a2b3">—</span>';
+    return `<tr><td style="border:1px solid #c5ccd6;padding:2px 6px">${esc(nm)}</td><td style="border:1px solid #c5ccd6;padding:2px 6px">${c(tot)}</td><td style="border:1px solid #c5ccd6;padding:2px 6px">${c(o.bf)}</td><td style="border:1px solid #c5ccd6;padding:2px 6px">${c(o.own)}</td><td style="border:1px solid #c5ccd6;padding:2px 6px;${o.man?'font-weight:700;color:#8a5a00':''}">${c(o.man)}</td></tr>`;
+  }).join('');
+  return `<div class="msg" style="margin-top:10px"><b>مصدر بيانات كل شهر</b> — ده للمراجعة بس ومش بيتطبع على النموذج. «من دفعة الملء» = اتسجلت جماعي بأثر رجعي، «مسجل بنفسه» = اتسجل من شاشة التنفيذ، «معدّل يدويًا» = تاريخه اتغيّر أو اتصحح بإيده من الورقة.</div>
+  <table style="border-collapse:collapse;font-size:11px;margin-top:4px"><tr>
+  ${['الشهر','إجمالي','من دفعة الملء','مسجل بنفسه','معدّل يدويًا'].map(h=>`<th style="border:1px solid #c5ccd6;padding:3px 6px;background:#eef3f8">${h}</th>`).join('')}</tr>${rows}</table>`;
 }
 function pmYearPrint(year){
   const y=+year||new Date().getFullYear();
@@ -468,7 +500,8 @@ function pmYearPrint(year){
   o.innerHTML=`<div class="prtools"><b>نماذج الخطة الوقائية — سنة ${y} (يناير → ديسمبر)</b>
   <div class="msg">${a.pages} صفحة · ${a.forms} نموذج · التنفيذات المسجلة في السنة: ${a.runs}${a.runsNoForm?' · منها '+a.runsNoForm+' لمهمة ملهاش نموذج مطابق (مش هتظهر في أي صفحة)':''}${a.noForm.length?' · '+a.noForm.length+' مهمة نشطة ملهاش نموذج مطابق':''}</div>
   <div class="msg">الصفحات زي الورقة المعتمدة بالظبط — مفيش صفوف ولا أعمدة ولا ملاحظات زيادة. اللي بيتحط في الخانات هو ✓ التنفيذ بس، واللي مش متسجل بيفضل فاضي.</div>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div>
+  ${pmYearSrcTbl(a)}</div>
   <div id="prpages">${html}</div>`;
   document.body.appendChild(o);
 }

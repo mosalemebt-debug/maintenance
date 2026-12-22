@@ -386,10 +386,45 @@ function pmHistory(id){
   const rs=taskRuns.filter(r=>r.taskId===id).sort((a,b)=>String(b.doneAt||'').localeCompare(String(a.doneAt||'')));
   const d=document.createElement('div');d.id='md';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
   d.innerHTML=`<div class="card" style="max-width:820px;margin:16px auto"><b>سجل تنفيذ ${esc(t.code||'')} – ${esc(t.task)}</b>
-  <div class="wrap" style="margin-top:8px"><table><tr>${['الاستحقاق','التاريخ','المنفّذ','النتيجة','القيم','ملاحظات','مرفقات'].map(x=>`<th>${x}</th>`).join('')}</tr>
-  ${rs.map(r=>`<tr><td>${fd(r.due)}</td><td>${fd(r.doneAt)}</td><td>${esc(r.by||'')}</td><td class="${r.result==='تم'?'s-ok':r.result==='لم يتم'?'s-bad':'s-warn'}">${esc(r.result||'')}</td><td class="l">${Object.entries(r.values||{}).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</td><td class="l">${esc(r.note||'')}${r.water?'<div class="msg">تحليل: '+esc(r.water.test)+' – '+esc(r.water.lab||'')+'</div>':''}</td><td>${(r.attachments||[]).length||''}</td></tr>`).join('')||'<tr><td colspan="7">لا يوجد تنفيذ مسجل</td></tr>'}</table></div>
+  <div class="wrap" style="margin-top:8px"><table><tr>${['الاستحقاق','التاريخ','المنفّذ','النتيجة','القيم','ملاحظات','مرفقات','المصدر','تصحيح'].map(x=>`<th>${x}</th>`).join('')}</tr>
+  ${rs.map(r=>`<tr><td>${fd(r.due)}</td><td>${fd(r.doneAt)}</td><td>${esc(r.by||'')}</td><td class="${r.result==='تم'?'s-ok':r.result==='لم يتم'?'s-bad':'s-warn'}">${esc(r.result||'')}</td><td class="l">${Object.entries(r.values||{}).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</td><td class="l">${esc(r.note||'')}${r.water?'<div class="msg">تحليل: '+esc(r.water.test)+' – '+esc(r.water.lab||'')+'</div>':''}</td><td>${(r.attachments||[]).length||''}</td><td>${r.man?'<span class="s-warn">معدّل يدويًا</span>':r.bf?'من دفعة الملء':'مسجل بنفسه'}</td><td><button class="btn alt" style="padding:2px 6px;font-size:11px" onclick="pmRunFix('${r.id}')">تعديل التاريخ</button></td></tr>`).join('')||'<tr><td colspan="9">لا يوجد تنفيذ مسجل</td></tr>'}</table></div>
   <div class="row" style="margin-top:8px"><button class="btn alt" onclick="closeEdit()">إغلاق</button></div></div>`;
   document.body.appendChild(d);
+}
+/* ================= تصحيح تنفيذ واحد بإيده (تاريخ من الورقة) ================= */
+function pmRunFix(rid){
+  const r=taskRuns.find(x=>x.id===rid);if(!r)return;
+  const t=tasks.find(x=>x.id===r.taskId)||{};
+  const old=document.getElementById('mdf');if(old)old.remove();
+  const d=document.createElement('div');d.id='mdf';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML=`<div class="card" style="max-width:540px;width:100%">
+   <b>تصحيح تنفيذ – ${esc(t.code||'')} ${esc(t.task||'')}</b>
+   <div class="msg">الاستحقاق: ${fd(r.due)} · المسجّل حاليًا: ${fd(r.doneAt)} · ${esc(r.by||'')}${r.bf?' · من دفعة الملء الجماعي':''}${r.man?' · معدّل يدويًا قبل كده':''}</div>
+   <div class="grid" style="margin-top:8px">
+    <label>تاريخ التنفيذ (زي الورقة)<input type="date" id="fx_date" value="${String(r.doneAt||'').slice(0,10)}"></label>
+    <label>المنفّذ<input id="fx_by" value="${esc(r.by||'')}"></label>
+   </div>
+   <div class="msg">التاريخ بيتغيّر للتنفيذ ده لوحده من غير ما تلمس باقي الدفعة، وبيتعلّم «معدّل يدويًا» علشان يبان في معاينة نماذج السنة.</div>
+   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunFixSave('${r.id}')">حفظ التصحيح</button><button class="btn alt" onclick="document.getElementById('mdf').remove()">إلغاء</button></div>
+  </div>`;
+  document.body.appendChild(d);
+}
+async function pmRunFixSave(rid){
+  const r=taskRuns.find(x=>x.id===rid);if(!r)return;
+  const g=k=>{const e=document.getElementById(k);return e?e.value:''};
+  const nd=String(g('fx_date')||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)){alert('اكتب تاريخ صحيح');return}
+  const nb=String(g('fx_by')||'').trim();
+  const patch={doneAt:nd,man:true,manAt:new Date().toISOString(),manBy:window.USER_EMAIL||''};
+  if(nb&&nb!==r.by)patch.by=nb;
+  try{await db.collection('taskRuns').doc(r.id).update(patch)}catch(e){alert('مش قادر أحفظ على السيرفر — التصحيح هيفضل على الجهاز بس')}
+  Object.assign(r,patch);
+  const box=document.getElementById('mdf');if(box)box.remove();
+  const t=tasks.find(x=>x.id===r.taskId)||{};
+  pmBfAudit('تصحيح تاريخ تنفيذ','تنفيذ '+String(t.code||'')+' من '+(r.due||'')+' لـ '+nd);
+  toast('تم تصحيح التاريخ ✓');
+  const h=document.getElementById('md');if(h)h.remove();
+  pmHistory(r.taskId);render();
 }
 /* ================= مطابقة الخطة (P1-5 / P2-14) ================= */
 function pmCoverage(){
