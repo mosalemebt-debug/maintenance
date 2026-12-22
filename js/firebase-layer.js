@@ -38,24 +38,26 @@
     const fs=f.initializeFirestore(app,{localCache:cache,ignoreUndefinedProperties:true});
     const pend={},fc={};
     const upd=()=>{window._pend=Object.values(pend).reduce((a,b)=>a+b,0);const v=Object.values(fc);window._fcAll=v.length>0&&v.every(Boolean);if(window.syncUI)window.syncUI()};
-    const fail=e=>{console.error(e);if(window.syncFail)window.syncFail(e)};
-    await new Promise(res=>au.onAuthStateChanged(auth,async u=>{if(u){const l=document.getElementById('lg');if(l)l.remove();window.USER_EMAIL=u.email;{const w=document.getElementById('who');if(w)w.textContent=u.email}window.doLogout=async()=>{if(window._pend>0&&!confirm('فيه بيانات لسه ماترفعتش للسيرفر ('+window._pend+'). لو خرجت دلوقتي ممكن تضيع. تخرج برضه؟'))return;if(!confirm('تسجيل الخروج من البرنامج؟'))return;try{await au.signOut(auth)}catch(e){}if(!window._pend){try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch(e){}}location.reload()};const em=(u.email||'').toLowerCase();
+    const fail=(e,col,id,op,data)=>{console.error(e);if(window.syncFail)window.syncFail(e,col,id,op,data)};
+    await new Promise(res=>au.onAuthStateChanged(auth,async u=>{if(u){const l=document.getElementById('lg');if(l)l.remove();window.USER_EMAIL=u.email;{const w=document.getElementById('who');if(w)w.textContent=u.email}window.doLogout=async()=>{if(((window.SAVE_FAILS||[]).length)&&!confirm('فيه '+window.SAVE_FAILS.length+' تغيير مااتحفظش على الخادم وهيتضيع لو خرجت. تخرج برضه؟'))return;if(window._pend>0&&!confirm('فيه بيانات لسه ماترفعتش للسيرفر ('+window._pend+'). لو خرجت دلوقتي ممكن تضيع. تخرج برضه؟'))return;if(!confirm('تسجيل الخروج من البرنامج؟'))return;try{await au.signOut(auth)}catch(e){}if(!window._pend){try{await f.terminate(fs);await f.clearIndexedDbPersistence(fs)}catch(e){}}location.reload()};const em=(u.email||'').toLowerCase();
       if(!window.ADMIN_EMAILS||!window.ADMIN_EMAILS.length||(window.isAdminEmail?window.isAdminEmail(em):em===String(window.ADMIN_EMAIL||'').toLowerCase()))window.ROLE='admin';
       else{
         let ud=null;const ck='uperm_'+em;
         try{const sn=await f.getDoc(f.doc(fs,'users',em));ud=sn.exists()?sn.data():null;try{localStorage.setItem(ck,JSON.stringify(ud))}catch(e){}}
         catch(e){try{ud=JSON.parse(localStorage.getItem(ck)||'null')}catch(_){}}
         if(ud&&ud.disabled){alert('الحساب ده موقوف. كلّم المدير.');try{await au.signOut(auth)}catch(e){}location.reload();return}
-        window.USER_DOC=ud;
+        window.USER_DOC=ud;window.NO_USERDOC=!ud;
         window.ROLE=ud&&ud.role==='custom'?'custom':'entry';
         window.PERMS=ud&&ud.role==='custom'?{pages:ud.pages||{},r:ud.r||[],w:ud.w||[]}:null;
       }
       res()}else loginUI(au,auth)}));
-    const snap=(q,n,cb)=>f.onSnapshot(q,{includeMetadataChanges:true},s=>{pend[n]=s.docs.filter(d=>d.metadata.hasPendingWrites).length;fc[n]=s.metadata.fromCache;upd();cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))})});
+    const snap=(q,n,cb)=>f.onSnapshot(q,{includeMetadataChanges:true},s=>{pend[n]=s.docs.filter(d=>d.metadata.hasPendingWrites).length;fc[n]=s.metadata.fromCache;upd();cb({docs:s.docs.filter(d=>!d.data()._selftest).map(d=>({id:d.id,data:()=>d.data()}))})});
     const wrap=(q,n)=>({
       onSnapshot:cb=>snap(q,n,cb),
       where:(field,op,val)=>wrap(f.query(q,f.where(field,op,val)),n),
-      doc:id=>{const r=f.doc(fs,n,id);return{set:d=>{f.setDoc(r,d).catch(fail);return Promise.resolve()},update:d=>{f.updateDoc(r,d).catch(fail);return Promise.resolve()},delete:()=>{f.deleteDoc(r).catch(fail);return Promise.resolve()}}}
+      doc:id=>{const r=f.doc(fs,n,id);
+        const go=(pr,op,data)=>{pr.catch(e=>fail(e,n,id,op,data));return pr};
+        return{set:d=>go(f.setDoc(r,d),'set',d),update:d=>go(f.updateDoc(r,d),'update',d),delete:()=>go(f.deleteDoc(r),'delete',null)}}
     });
     return{collection:n=>wrap(f.collection(fs,n),n)};
   }
