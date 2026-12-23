@@ -38,7 +38,7 @@ function genCoverage(){
   <table style="margin-top:6px"><tr><th>الحمل في الخطة</th><th>أصول مسجلة</th><th>موسومة على الطوارئ</th><th>الأكواد</th><th>الحالة</th></tr>
   ${rows.map(r=>`<tr><td class="l">${esc(r.g.l)}</td><td>${r.any}</td><td>${r.hit}</td><td class="l msg">${esc(r.codes||'—')}</td><td class="${r.any?(r.hit?'s-ok':'s-warn'):'s-bad'}">${r.any?(r.hit?'مغطى':'مسجل وغير موسوم'):'بلا أصل مسجل'}</td></tr>`).join('')}</table>
   <div class="msg" style="margin-top:6px">${missing.length?'حمل بلا أصل مسجل: '+missing.map(r=>esc(r.g.l)).join('، ')+' — سجّله من سجل الأصول. ':''}${untagged.length?'ومسجل وغير موسوم على الطوارئ: '+untagged.map(r=>esc(r.g.l)).join('، ')+'.':''}</div>
-  <div class="msg">ملاحظة: سعة المولد المعتمدة ١٠٠ ك.ف.أ (تأكيد مدير الصيانة)، وسجل نسبة التحميل الفعلية من قراءات الأمبير في «القراءات».</div>`);
+  <div class="msg">ملاحظة: سعة المولد المعتمدة ١٠٠ ك.ف.أ (تأكيد مدير الصيانة)، ونسبة التحميل بتتراجع من مراجعة الأحمال السنوية (بند P37).</div>`);
 }
 function dataComplete(){
   const types=ATY.filter(t=>secOf(t)==='هندسي');

@@ -347,13 +347,30 @@ function pmfPeriods(f,m,y,runs,yearText){
     ${pmfFoot(f)}</div></div>`;
 }
 /* مصفوفة الخطة/المتابعة: صفوف = أماكن، أعمدة = 12 شهر (زي الورقة المعتمدة) */
+/* ===== خلايا مصفوفة المتابعة: المستخدم بيعلّم الخانة ويحدد الفني بنفسه ===== */
+function pmCellId(fid,row,y,m){return String(fid)+'|'+String(row)+'|'+y+'-'+String(m).padStart(2,'0')}
+function pmCellGet(fid,row,y,m){
+  const L=(typeof pmCells!=='undefined'&&pmCells)?pmCells:[];
+  const id=pmCellId(fid,row,y,m);
+  return L.find(c=>c.id===id)||L.find(c=>c.formId===fid&&c.row===row&&+c.year===+y&&+c.month===+m)||null;
+}
+/* الاسم الصريح اللي المستخدم اختاره لشهر معين في مصفوفة متابعة نفس العائلة */
+function pmCellTech(fam,y,m){
+  const L=(typeof pmCells!=='undefined'&&pmCells)?pmCells:[];
+  const hit=L.filter(c=>c.fam===fam&&+c.year===+y&&+c.month===+m&&String(c.by||'').trim())
+             .sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
+  return hit.length?hit[0].by:'';
+}
 function pmfMatrix(f,m,y,runs,yearText){
   const plan=f.group!=='متابعة';
   const mark=plan?'●':'○';
   const rows=(f.rows||[]).slice();
   const body=rows.map(r=>{
     if(r&&typeof r==='object'&&r.h)return `<tr class="mxfr"><td class="mxf" colspan="13">${esc(r.h)}</td></tr>`;
-    return `<tr class="mxr"><td class="mxi">${esc(r)}</td>${MX_MONTHS.map(()=>`<td class="mxb">${mark}</td>`).join('')}</tr>`;
+    return `<tr class="mxr"><td class="mxi">${esc(r)}</td>${MX_MONTHS.map((c,mi)=>{
+      const cell=pmCellGet(f.id,String(r),y,mi+1);
+      return `<td class="mxb">${cell?'✓':mark}</td>`;
+    }).join('')}</tr>`;
   }).join('');
   const head=`<tr><th class="mxh" style="width:27%">المكان</th>${MX_MONTHS.map(c=>`<th class="mxh">${esc(c)}</th>`).join('')}</tr>`;
   return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
