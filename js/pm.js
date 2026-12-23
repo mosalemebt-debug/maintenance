@@ -240,7 +240,7 @@ const PM_TECHS=[
 ];
 /* أي نظام في الخطة بيتبع أي تخصص — اللي مش في القايمة بيفضل على منفّذه في الخطة أو فاضي */
 const PM_SYS_TRADE=[
-  [/تكييف|تكيف|تبريد/, 'تكييف'],
+  [/تكييف|تكيف|تبريد|ثلاج|تلاج/, 'تكييف'],
   [/اللوحات الكهربائية|المولد|كهرب/, 'كهرباء'],
   [/السباكة|الخزانات والمياه|طلمبات المياه|صرف/, 'سباكة'],
   [/الغازات/, 'غازات']
@@ -471,6 +471,13 @@ async function pmSeed(){
     const o={code:pmCodeFor(it.system),system:it.system,assetCode:it.asset||'',task:it.task,freq:it.freq,everyN:1,std:it.std||'',executor:it.exec||'داخلي',vendorId:it.vendor?((vendors.find(v=>v.name.includes(it.vendor))||{}).id||''):'',estMin:it.est||15,planRef:it.ref,planItem:it.k,source:'خطة 3.2.8',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
     if(it.vals)o.vals=it.vals;
     if(it.read)o.read=true;
+    tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
+  }
+  /* بنود نماذج الثلاجات المعتمدة (مش من الخطة) */
+  for(const it of (typeof FORM_ITEMS!=='undefined'?FORM_ITEMS:[])){
+    if(tasks.some(t=>t.planItem===it.k))continue;
+    const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);
+    const o={code:pmCodeFor(it.system),system:it.system,assetCode:it.asset||'',task:it.task,freq:it.freq,everyN:1,std:it.std||'',executor:it.exec||'داخلي',vendorId:'',estMin:it.est||15,planRef:it.ref,planItem:it.k,source:'نموذج معتمد',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
     tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
   }
   /* تحديث بنود الخطة المسجلة بالفعل بحقول القيمة اللي اتحددت بعد كده (من غير تكرار) */
