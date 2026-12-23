@@ -2,7 +2,7 @@
 /* ================= أساسيات ================= */
 const FREQ=['يومي','أسبوعي','شهري','ربع سنوي','نصف سنوي','سنوي'];
 const EXEC=['داخلي','شركة'];
-const PM_SRC=['خطة 3.2.8','دليل ص10','خطة+تأكيد ميداني','إضافة يدوية'];
+const PM_SRC=['خطة 3.2.8','خطة+تأكيد ميداني','إضافة يدوية'];
 const TSTAT=['نشط','موقوف','تعارض'];
 const pmFreqDays={'يومي':1,'أسبوعي':7,'شهري':30,'ربع سنوي':91,'نصف سنوي':182,'سنوي':365};
 /* الاستحقاق الجاي من تاريخ آخر تنفيذ (بالتقويم، مش بعدد أيام ثابت) */
@@ -55,8 +55,8 @@ const pmBadge=()=>pmDue().filter(x=>x.late).length;
    الأولوية لحقول المهمة نفسها (t.vals) اللي بتيجي من شيت الفحص، وبعدها استنتاج من نص المهمة. */
 function pmValFields(t){
   if(Array.isArray(t.vals)&&t.vals.length)return t.vals.map(v=>[v[0],v[1],v[2]||'',+v[3]||0,+v[4]||0,v[5]||'num']);
-  /* بنود الخطة والدليل نقاط قراءتها معرّفة صريحة — مفيش استنتاج من نص البند (كان بيعمل نقطة ضغط عامة بدون حدود مكررة) */
-  if(t.planItem||t.guideItem)return [];
+  /* بنود الخطة نقاط قراءتها معرّفة صريحة — مفيش استنتاج من نص البند (كان بيعمل نقطة ضغط عامة بدون حدود مكررة) */
+  if(t.planItem)return [];
   const s=(t.task||'')+' '+(t.std||''),out=[];
   if(/فولت|جهد/.test(s))out.push(['volt','الفولت','V',380,420,'num']);
   if(/تردد|هرتز/.test(s))out.push(['freq','التردد','Hz',49,51,'num']);
@@ -109,7 +109,7 @@ function vPM(){
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
-    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn" onclick="pmfWeekPrint()">طباعة نماذج الأسبوع</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة والدليل</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
+    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn" onclick="pmfWeekPrint()">طباعة نماذج الأسبوع</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
     const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
     const mDue=tasks.filter(t=>t.active!==false).length;
     const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
@@ -121,7 +121,7 @@ function vPM(){
   if(pmTab==='all'){
     h+=`<div class="card addf"><b>مهمة وقائية جديدة</b>${pmForm()}</div>`;
     h+=pmFilter();
-    h+=`<div class="card wrap"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${tasks.filter(pmOK).map(pmInfo).map(pmRow).join('')||'<tr><td colspan="8">لا توجد مهام — ابدأ بـ«استيراد مهام الخطة والدليل»</td></tr>'}</table></div>`;
+    h+=`<div class="card wrap"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${tasks.filter(pmOK).map(pmInfo).map(pmRow).join('')||'<tr><td colspan="8">لا توجد مهام — ابدأ بـ«استيراد مهام الخطة»</td></tr>'}</table></div>`;
   }
   if(pmTab==='forms')h+=vPMForms();
   if(pmTab==='cover')h+=vPMCoverage();
@@ -143,7 +143,7 @@ function pmForm(t,pfx){
   <label>المنفّذ<select id="${pfx}pm_exec">${EXEC.map(e=>`<option ${t.executor===e?'selected':''}>${e}</option>`).join('')}</select></label>
   <label>الشركة<select id="${pfx}pm_vendor"><option value="">—</option>${vendors.map(v=>`<option value="${v.id}" ${t.vendorId===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
   <label>الزمن المقدّر (دقيقة)<input id="${pfx}pm_est" type="number" min="1" value="${t.estMin||''}" style="width:90px"></label>
-  <label>بند الخطة / الدليل<input id="${pfx}pm_ref" data-keep="1" value="${esc(t.planRef||'')}" placeholder="3.2.8"></label>
+  <label>بند الخطة<input id="${pfx}pm_ref" data-keep="1" value="${esc(t.planRef||'')}" placeholder="3.2.8"></label>
   <label>المصدر<select id="${pfx}pm_src">${PM_SRC.map(s=>`<option ${t.source===s?'selected':''}>${s}</option>`).join('')}</select></label>
   <label>أول استحقاق<input id="${pfx}pm_start" type="date" value="${iso(t.start||pmToday())}"></label>
   <button class="btn" onclick="pmSave('${t.id||''}','${pfx}')">${t.id?'حفظ التعديل':'إضافة المهمة'}</button></div>`;
@@ -435,31 +435,26 @@ function pmCoverage(){
     const hit=act.find(t=>t.planItem===it.k)||act.find(t=>t.planRef===it.ref&&t.system===it.system&&t.freq===it.freq);
     return{...it,task:hit};
   });
-  const guide=GUIDE_ITEMS.map(it=>{
-    const d=(typeof PM_DECISIONS!=='undefined')?PM_DECISIONS.find(x=>x.guide===it.k):null;
-    const hit=act.find(t=>t.guideItem===it.k)||act.find(t=>t.guideRef&&t.system===it.system&&t.freq===it.freq)||(d?act.find(t=>t.planItem===d.plan):null);
-    return{...it,task:hit,decision:d||null};
-  });
-  return{plan,guide,planPct:Math.round(100*plan.filter(x=>x.task).length/plan.length),guidePct:Math.round(100*guide.filter(x=>x.task).length/guide.length)};
+  return{plan,planPct:Math.round(100*plan.filter(x=>x.task).length/plan.length)};
 }
 function vPMCoverage(){
-  const c=pmCoverage(),miss=c.plan.filter(x=>!x.task),gmiss=c.guide.filter(x=>!x.task),conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem)));
+  const c=pmCoverage(),miss=c.plan.filter(x=>!x.task),conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem)));
   const dec=(typeof PM_DECISIONS!=='undefined')?PM_DECISIONS:[];
   const tbl=(rows,f)=>`<div class="wrap" style="margin-top:6px"><table><tr>${['البند','النظام','المهمة','التكرار','الحالة'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(it=>`<tr><td>${esc(it.k)}</td><td class="l">${esc(it.system)}</td><td class="l">${esc(it.task)}</td><td>${esc(it.freq)}</td><td class="${it.task?'s-ok':'s-bad'}">${it.task?'مغطى بمهمة '+(it.task.code||''):'بلا مهمة'}</td></tr>`).join('')}</table></div>`;
-  return `<div class="card"><b>مطابقة البرنامج لخطة المرافق وللدليل</b>
+  return `<div class="card"><b>مطابقة البرنامج لخطة المرافق</b>
   <div class="grid" style="margin:8px 0"><div class="k ${c.planPct===100?'s-ok':'s-warn'}"><b>${c.planPct}%</b>تغطية بنود خطة 3.2.8 (${c.plan.length-c.plan.filter(x=>x.task).length} بند بلا مهمة)</div>
-  <div class="k ${c.guidePct===100?'s-ok':'s-warn'}"><b>${c.guidePct}%</b>تغطية بنود الدليل ص10 (${c.guide.length-c.guide.filter(x=>x.task).length} بند بلا مهمة)</div>
-  <div class="k ${conf.length?'s-bad':'s-ok'}"><b>${conf.length}</b>تعارض مفتوح في التكرار بين الوثيقتين</div></div>
-  <div class="row"><button class="btn" onclick="pmSeed()">استيراد/استكمال مهام الخطة والدليل</button><button class="btn alt" onclick="pmCoverXlsx()">تصدير تقرير التغطية Excel</button></div>
+  <div class="k s-ok"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة في البرنامج</div>
+  <div class="k ${conf.length?'s-bad':'s-ok'}"><b>${conf.length}</b>بند متعارض لسه محتاج قرار</div></div>
+  <div class="row"><button class="btn" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmCoverXlsx()">تصدير تقرير التغطية Excel</button><button class="btn alt" style="background:#b42318" onclick="pmPurgeGuide()">حذف بيانات الدليل نهائيًا</button></div>
+  <div class="msg">الحذف النهائي بيشيل أي مهمة مصدرها دليل الصيانة القديم مع تنفيذاتها وقراءاتها — لازم نسخة احتياطية الأول.</div>
   <div class="msg">البنود الناقصة في الخطة (${miss.length}):</div>${miss.length?tbl(miss):'<div class="msg s-ok" style="padding:6px">كل بنود الخطة مغطاة ✔</div>'}
-  <div class="msg" style="margin-top:8px">البنود الناقصة في الدليل (${gmiss.length}):</div>${gmiss.length?tbl(gmiss):'<div class="msg s-ok" style="padding:6px">كل بنود الدليل مغطاة ✔</div>'}
   ${dec.length?`<div class="msg" style="margin-top:8px">قرارات محسومة في بنود كانت متعارضة:</div><div class="wrap"><table><tr>${['الكود','النظام','البند','التكرار المعتمد','القرار'].map(x=>`<th>${x}</th>`).join('')}</tr>${dec.map(d=>`<tr><td>${esc(d.code||'')}</td><td class="l">${esc(d.system||'')}</td><td class="l">${esc(d.task||'')}</td><td class="s-ok">${esc(d.freq||'')}</td><td class="l">${esc(d.decision||'')}</td></tr>`).join('')}</table></div>`:''}
   ${conf.length?`<div class="msg" style="margin-top:8px">بنود متعارضة لسه مفتوحة (لازم قرارك):</div><div class="wrap"><table><tr>${['الكود','النظام','البند','التكرار','الملاحظة'].map(x=>`<th>${x}</th>`).join('')}</tr>${conf.map(t=>`<tr><td>${esc(t.code||'')}</td><td class="l">${esc(t.system||'')}</td><td class="l">${esc(t.task||'')}</td><td>${esc(t.freq||'')}</td><td class="l">${esc(t.note||'')}</td></tr>`).join('')}</table></div>`:''}
   </div>`;
 }
 /* ================= استيراد واستخراج ================= */
 async function pmSeed(){
-  if(!confirm('هيتم إنشاء المهام الوقائية من بنود خطة المرافق (3.2.8) وخريطة الدليل، ووسم كل مهمة بمصدرها. المهام الموجودة مش هتتكرر. تكمل؟'))return;
+  if(!confirm('هيتم إنشاء المهام الوقائية من بنود خطة المرافق (3.2.8) بس، ووسم كل مهمة ببندها. المهام الموجودة مش هتتكرر. تكمل؟'))return;
   let add=0,link=0,cf=0,upd=0;
   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
   for(const it of PLAN_ITEMS){
@@ -489,34 +484,6 @@ async function pmSeed(){
     if(Array.isArray(ex.vals))ex.vals.forEach(f=>{if(f&&f[0]&&!it.vals.some(g=>g[0]===f[0]))console.log('pm-seed: نقطة قديمة اتشالت',it.k,f[0])});
     await db.collection('tasks').doc(ex.id).update({vals:it.vals});ex.vals=it.vals;upd++;
   }
-  for(const it of GUIDE_ITEMS){
-    if(tasks.some(t=>t.guideItem===it.k))continue;
-    const same=tasks.find(t=>t.system===it.system&&t.freq===it.freq&&t.active!==false);
-    if(same){await db.collection('tasks').doc(same.id).update({guideRef:'دليل ص10 – '+it.k});same.guideRef='دليل ص10 – '+it.k;link++;continue}
-    const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);
-    const o={code:pmCodeFor(it.system),system:it.system,assetCode:'',task:it.task,freq:it.freq,everyN:1,std:'',executor:'داخلي',vendorId:'',estMin:15,planRef:'دليل ص10',guideItem:it.k,source:'دليل ص10',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
-    if(it.vals)o.vals=it.vals;
-    tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
-  }
-  /* تحديث حدود بنود الدليل المسجلة بالفعل */
-  for(const it of GUIDE_ITEMS){
-    if(!it.vals)continue;
-    const ex=tasks.find(t=>t.guideItem===it.k);
-    if(!ex)continue;
-    if(JSON.stringify(ex.vals||null)===JSON.stringify(it.vals))continue;
-    await db.collection('tasks').doc(ex.id).update({vals:it.vals});ex.vals=it.vals;upd++;
-  }
-  /* دمج: بند دليل اتعمل له مهمة لوحده وفي نفس الوقت فيه بند خطة نشط بنفس النظام والتكرار
-     (زي قراءة ضغط الشبكة الأسبوعية اللي بقت نقطتين في بند الخطة) — المهمة المكررة بتتوقف من غير حذف */
-  for(const it of GUIDE_ITEMS){
-    const own=tasks.find(t=>t.guideItem===it.k&&!t.planItem);
-    if(!own||own.active===false)continue;
-    const twin=tasks.find(t=>t.id!==own.id&&t.planItem&&t.active!==false&&t.system===it.system&&t.freq===it.freq);
-    if(!twin)continue;
-    if((typeof taskRuns!=='undefined'?taskRuns:[]).some(r=>r.taskId===own.id))continue;
-    await db.collection('tasks').doc(own.id).update({active:false,status:'موقوف',note:'مدمج في بند الخطة '+twin.planItem+' (نفس النظام والتكرار) — مش محتاج قراءة منفصلة'});
-    own.active=false;own.status='موقوف';own.note='مدمج في بند الخطة '+twin.planItem;link++;
-  }
   for(const d of PM_DECISIONS){
     const ex=tasks.find(t=>t.planItem===d.k);
     if(ex){
@@ -524,7 +491,7 @@ async function pmSeed(){
       ex.status='موقوف';ex.active=false;ex.freq=d.freq;ex.note=d.decision;cf++;
     }
   }
-  toast('تمت إضافة '+add+' مهمة'+(upd?'، وتحديث حدود قراءة في '+upd+' بند':'')+'، وربط '+link+' بند من الدليل، وتطبيق '+cf+' قرار');
+  toast('تمت إضافة '+add+' مهمة'+(upd?'، وتحديث حدود قراءة في '+upd+' بند':'')+(link?'، وربط '+link+' بند قديم':'')+'، وتطبيق '+cf+' قرار');
   pmTab='cover';render();
 }
 function pmExport(){
@@ -535,10 +502,31 @@ function pmExport(){
   XLSX.utils.book_append_sheet(wb,ws2,'سجل التنفيذ');
   dl('الخطة_الوقائية_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
 }
+/* حذف نهائي لأي بيانات جاية من دليل الصيانة القديم — بعد نسخة احتياطية */
+async function pmPurgeGuide(){
+  const g=tasks.filter(t=>t.guideItem&&!t.planItem);
+  const ids=g.map(t=>t.id);
+  const runs=taskRuns.filter(r=>ids.indexOf(r.taskId)>=0);
+  const rds=readings.filter(r=>r.taskId&&ids.indexOf(r.taskId)>=0);
+  if(!g.length){toast('مفيش أي بيانات من الدليل — كل حاجة من خطة المرافق');return}
+  if(!localStorage.getItem('lastBackup')){alert('خد نسخة احتياطية الأول من تاب «النسخ الاحتياطي» — الحذف نهائي.');return}
+  if(!confirm('هيتم حذف نهائي:\n• '+g.length+' مهمة من الدليل\n• '+runs.length+' تنفيذ مسجل عليها\n• '+rds.length+' قراءة\n\nالنسخة الاحتياطية موجودة على الجهاز. تكمل؟'))return;
+  if(!confirm('تأكيد أخير: الحذف نهائي ومش هينفع يترجع غير من النسخة الاحتياطية. تكمل؟'))return;
+  let d1=0,d2=0,d3=0;
+  for(const r of runs){try{await db.collection('taskRuns').doc(r.id).delete();d2++}catch(e){}}
+  for(const r of rds){try{await db.collection('readings').doc(r.id).delete();d3++}catch(e){}}
+  for(const t of g){try{await db.collection('tasks').doc(t.id).delete();d1++}catch(e){}}
+  for(let i=taskRuns.length-1;i>=0;i--)if(ids.indexOf(taskRuns[i].taskId)>=0)taskRuns.splice(i,1);
+  for(let i=readings.length-1;i>=0;i--)if(readings[i].taskId&&ids.indexOf(readings[i].taskId)>=0)readings.splice(i,1);
+  for(let i=tasks.length-1;i>=0;i--)if(ids.indexOf(tasks[i].id)>=0)tasks.splice(i,1);
+  try{db.collection('auditLog').doc('a'+Date.now()+Math.random().toString(36).slice(2,6)).set({at:new Date().toISOString(),by:window.USER_EMAIL||'',col:'tasks',id:'',label:'حذف بيانات دليل الصيانة القديم',action:'حذف نهائي',ch:{'مهام من الدليل':[d1,0],'تنفيذات':[d2,0],'قراءات':[d3,0]}})}catch(e){}
+  toast('اتحذف '+d1+' مهمة و'+d2+' تنفيذ و'+d3+' قراءة');
+  pmTab='cover';render();
+}
 function pmCoverXlsx(){
   const c=pmCoverage(),wb=XLSX.utils.book_new();
-  const rows=[...c.plan.map(x=>({الوثيقة:'خطة 3.2.8',البند:x.k,النظام:x.system,المهمة:x.task,التكرار:x.freq,الحالة:x.task?'مغطى':'بلا مهمة'})),...c.guide.map(x=>({الوثيقة:'دليل ص10',البند:x.k,النظام:x.system,المهمة:x.task,التكرار:x.freq,الحالة:x.task?'مغطى':'بلا مهمة'}))];
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'تغطية الخطة والدليل');
+  const rows=c.plan.map(x=>({الوثيقة:'خطة 3.2.8',البند:x.k,النظام:x.system,المهمة:x.task,التكرار:x.freq,الحالة:x.task?'مغطى':'بلا مهمة'}));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'تغطية الخطة');
   dl('تغطية_الخطة_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
 }
 async function pmImportXlsx(f){
