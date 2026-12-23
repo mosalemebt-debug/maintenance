@@ -105,7 +105,7 @@ function vPM(){
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
-  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['cover','مطابقة الخطة'],['read','القراءات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
+  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['read','القراءات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
@@ -124,6 +124,7 @@ function vPM(){
     h+=`<div class="card wrap"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${tasks.filter(pmOK).map(pmInfo).map(pmRow).join('')||'<tr><td colspan="8">لا توجد مهام — ابدأ بـ«استيراد مهام الخطة»</td></tr>'}</table></div>`;
   }
   if(pmTab==='forms')h+=vPMForms();
+  if(pmTab==='techs')h+=vPMTechs();
   if(pmTab==='cover')h+=vPMCoverage();
   if(pmTab==='read')h+=vReadings();
   if(pmTab==='water')h+=vWater();
@@ -226,11 +227,12 @@ async function pmRunSave(id,due){
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
 const PM_BF_FROM='2026-01-01';
 const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
-/* ====== فنيّو الخطة حسب التخصص والفترة ======
-   مفعّلين: منفّذ كل تنفيذ بيتحدد بتخصص البند وتاريخه (PM_TECHS_ON).
-   الفترة مفتوحة لو to فاضي. */
+/* ====== فنيّو النماذج حسب التخصص والفترة ======
+   الأسماء بقت بيانات بيعدّلها المستخدم من تاب «الفنيون» وبتتخزن في settings/pmTechs.list.
+   اللي تحت ده الافتراضي لو المستخدم لسه معملش أي تعديل.
+   الفترة مفتوحة لو to فاضي. «كل» = اسم لكل النماذج، والاسم الخاص بالتخصص بيغلبه. */
 const PM_TECHS_ON=true;
-const PM_TECHS=[
+const PM_TECHS_DEFAULT=[
   {trade:'تكييف', from:'2026-01-01', to:'2026-06-30', name:'شادي'},
   {trade:'تكييف', from:'2026-07-01', to:'',          name:'أحمد أحمد'},
   {trade:'كهرباء', from:'2026-01-01', to:'',          name:'سعيد صالح'},
@@ -242,20 +244,36 @@ const PM_TECHS=[
 const PM_SYS_TRADE=[
   [/تكييف|تكيف|تبريد|ثلاج|تلاج/, 'تكييف'],
   [/اللوحات الكهربائية|المولد|كهرب/, 'كهرباء'],
-  [/السباكة|الخزانات والمياه|طلمبات المياه|صرف/, 'سباكة'],
-  [/الغازات/, 'غازات']
+  [/السباكة|الخزانات والمياه|طلمبات المياه|صرف|خزان/, 'سباكة'],
+  [/الغازات/, 'غازات'],
+  [/مصاعد|مصعد/, 'مصاعد'],
+  [/مغاسل|مخفف/, 'مغاسل'],
+  [/سنترال/, 'سنترال'],
+  [/كاميرا/, 'كاميرات'],
+  [/حريق|اطفاء|إطفاء/, 'حريق'],
+  [/معلومات|نظم|شبكات/, 'معلومات']
 ];
+/* النطاقات اللي المستخدم بيختار منها في شاشة الفنيين */
+const PM_TRADE_OPTS=[['كل','كل النماذج'],['تكييف','التكييف والتبريد'],['كهرباء','الكهرباء والمولد'],['سباكة','السباكة والمياه'],['غازات','الغازات الطبية'],['مصاعد','المصاعد'],['مغاسل','المغاسل والمجففات'],['سنترال','السنترال'],['كاميرات','كاميرات المراقبة'],['حريق','طلمبات الحريق'],['معلومات','نظم المعلومات']];
+const pmTradeName=k=>{const h=PM_TRADE_OPTS.find(x=>x[0]===k);return h?h[1]:String(k||'')};
+function pmTechList(){
+  const st=(typeof settings!=='undefined'&&settings)?settings.pmTechs:null;
+  if(st&&Array.isArray(st.list))return st.list;
+  return PM_TECHS_DEFAULT;
+}
 function pmTrade(t){
   const s=String(t.system||'')+' '+String(t.trade||'');
   for(const [rx,k] of PM_SYS_TRADE)if(rx.test(s))return k;
   return '';
 }
 function pmTechFor(t,d){
-  const k=pmTrade(t);if(!k)return '';
   const day=String(d||'').slice(0,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';
-  const hit=PM_TECHS.find(x=>x.trade===k&&day>=x.from&&(!x.to||day<=x.to));
-  return hit?hit.name:'';
+  const L=pmTechList(),k=pmTrade(t);
+  const ok=x=>x&&x.from&&day>=String(x.from).slice(0,10)&&(!x.to||day<=String(x.to).slice(0,10))&&String(x.name||'').trim();
+  if(k){const h=L.find(x=>x.trade===k&&ok(x));if(h)return h.name}
+  const a=L.find(x=>x.trade==='كل'&&ok(x));if(a)return a.name;
+  return '';
 }
 /* منفّذ التنفيذ: فني التخصص لو مفعّلين، وإلا اللي البند مسجّل بيه في الخطة (شركة/داخلي)، وفاضي لو مفيش */
 const pmBfBy=(t,d)=>{
@@ -305,6 +323,55 @@ function pmBfPlan(){
 function pmBfAudit(action,label,ch){
   try{db.collection('auditLog').doc('a'+Date.now()+Math.random().toString(36).slice(2,6)).set({at:new Date().toISOString(),by:window.USER_EMAIL||'',col:'taskRuns',id:'',label:label,action:action,ch:ch||null})}catch(e){}
 }
+/* ============ شاشة الفنيين: مين بيتكتب اسمه في النماذج وإمتى ============ */
+function vPMTechs(){
+  const L=pmTechList();
+  const rows=L.map((x,i)=>`<tr><td class="l">${esc(pmTradeName(x.trade))}</td><td><b>${esc(x.name)}</b></td><td dir="ltr">${esc(String(x.from||'').slice(0,10)||'—')}</td><td dir="ltr">${esc(String(x.to||'').slice(0,10)||'مفتوح')}</td>
+  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm alt" onclick="pmTechDlg(${i})">تعديل</button><button class="btn sm" style="background:#b42318" onclick="pmTechDel(${i})">حذف</button></div></td></tr>`).join('');
+  return `<div class="card"><b>أسماء الفنيين في النماذج</b>
+  <div class="msg">الاسم اللي بيتكتب في خانة «التوقيع» جوه النماذج، والفترة اللي بيتكتب فيها. الاسم بيتحدد <b>بتاريخ التنفيذ</b> مش بتاريخ الطباعة — يعني نموذج فيه تنفيذ يوم ١٠ مارس بيتطبع باسم الفني الساري في ١٠ مارس.</div>
+  <div class="msg">«كل النماذج» بيشتغل لأي نموذج ملوش اسم خاص بتخصصه؛ والاسم الخاص بالتخصص بيغلبه. لو مفيش اسم ساري في التاريخ، الخانة بتطلع فاضية.</div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTechDlg(-1)">إضافة اسم فني</button><button class="btn alt" onclick="pmTab='week';render()">رجوع</button></div>
+  <div class="wrap" style="margin-top:8px"><table><tr>${['النطاق','الاسم','من تاريخ','إلى تاريخ','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows||'<tr><td colspan="5">مفيش أسماء مسجلة — النماذج هتطبع من غير اسم فني</td></tr>'}</table></div></div>`;
+}
+function pmTechDlg(i){
+  const L=pmTechList();
+  const e=(i>=0&&L[i])?L[i]:{trade:'كل',name:'',from:pmToday(),to:''};
+  const old=document.getElementById('tcd');if(old)old.remove();
+  const d=document.createElement('div');d.id='tcd';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML=`<div class="card" style="max-width:560px;width:100%">
+  <b>${i>=0?'تعديل اسم فني':'إضافة اسم فني'}</b>
+  <div class="msg" style="margin:8px 0">الاسم بيتكتب في خانة التوقيع في الفترة من/إلى. سيب «إلى» فاضي لو لسه شغال.</div>
+  <div class="row" style="flex-wrap:wrap;gap:8px">
+  <label>النطاق<select id="tc_t">${PM_TRADE_OPTS.map(o=>`<option value="${o[0]}" ${e.trade===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+  <label>الاسم<input id="tc_n" value="${esc(e.name||'')}" data-keep="1"></label>
+  <label>من تاريخ<input id="tc_f" type="date" value="${esc(String(e.from||'').slice(0,10))}"></label>
+  <label>إلى تاريخ<input id="tc_o" type="date" value="${esc(String(e.to||'').slice(0,10))}"></label></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end">
+  <button class="btn" onclick="pmTechSave(${i})">حفظ</button>
+  ${i>=0?`<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmTechDel(${i})">حذف</button>`:''}
+  <button class="btn alt" onclick="document.getElementById('tcd').remove()">إلغاء</button></div></div>`;
+  document.body.appendChild(d);
+}
+async function pmTechSave(i){
+  const L=pmTechList().slice();
+  const o={trade:document.getElementById('tc_t').value,name:document.getElementById('tc_n').value.trim(),from:document.getElementById('tc_f').value||pmToday(),to:document.getElementById('tc_o').value||''};
+  if(!o.name){alert('اكتب اسم الفني');return}
+  if(o.to&&o.to<o.from){alert('تاريخ النهاية قبل تاريخ البداية');return}
+  if(i>=0)L[i]=o;else L.push(o);
+  await saveSet('pmTechs',{list:L});
+  const d=document.getElementById('tcd');if(d)d.remove();
+  toast('اتحفظ ✓');render();
+}
+async function pmTechDel(i){
+  const L=pmTechList().slice();
+  if(!L[i])return;
+  if(!confirm('حذف «'+L[i].name+'» من أسماء الفنيين؟'))return;
+  L.splice(i,1);
+  await saveSet('pmTechs',{list:L});
+  const d=document.getElementById('tcd');if(d)d.remove();
+  toast('اتحذف ✓');render();
+}
 function pmBfDlg(){
   if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))){alert('الملء الجماعي متاح لحساب مدير الصيانة بس');return}
   const plan=pmBfPlan(),n=plan.length,tn=new Set(plan.map(x=>x.t.id)).size;
@@ -316,7 +383,7 @@ function pmBfDlg(){
   <table style="margin:8px 0"><tr><th>عدد البنود</th><th>عدد التنفيذات</th><th>الفترة</th></tr>
   <tr><td><b>${tn}</b></td><td><b>${n}</b></td><td>${n?fd(f)+' → '+fd(l):'—'}</td></tr></table>
   <div class="msg">الاستحقاقات محسوبة من ${fd(PM_BF_FROM)} لكل بند نشط (البند اللي لسه مبدأش بيتخطى)، والتنفيذات اللي معمولة قبل كده مش هتتكرر — اللي بيتسجل هو الناقص بس.</div>
-  ${PM_TECHS_ON?`<div class="msg">منفّذ كل تنفيذ بيتحدد حسب تخصص البند وتاريخه: ${PM_TECHS.map(x=>esc(x.name)+' ('+esc(x.trade)+' من '+fd(x.from)+(x.to?' لـ '+fd(x.to):' لحد دلوقتي')+')').join(' · ')}</div>`:''}
+  ${PM_TECHS_ON?`<div class="msg">منفّذ كل تنفيذ بيتحدد حسب تخصص البند وتاريخه: ${pmTechList().map(x=>esc(x.name)+' ('+esc(pmTradeName(x.trade))+' من '+fd(x.from)+(x.to?' لـ '+fd(x.to):' لحد دلوقتي')+')').join(' · ')||'مفيش أسماء — من تاب «الفنيون في النماذج»'}</div>`:''}
   <div class="s-warn" style="padding:8px;border-radius:8px;margin:8px 0;font-size:13px">كل تنفيذ هيترقّم في السجل بأنه <b>تسجيل بأثر رجعي — دفعة واحدة</b>، يعني هيبان واضح إنه اتسجل مرة واحدة مش واحد ورا التاني. وقبل أي كتابة هيتم تنزيل نسخة احتياطية من كل البيانات.</div>
   <div class="row" style="margin-top:10px;justify-content:flex-end">
     <button class="btn" ${n?'':'disabled'} onclick="pmBfRun()">${n?'ابدأ (نسخة احتياطية ثم تسجيل '+n+' تنفيذ)':'مفيش حاجة تتسجل'}</button>
