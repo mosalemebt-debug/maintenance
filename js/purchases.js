@@ -1,6 +1,100 @@
 /* طلبات الشراء */
 /* ---------- طلبات الشراء ---------- */
+/* ================= ورقة طلبات الشراء المجمعة ================= */
+/* الشكل من ورقة العميل (م | التاريخ | الصنف | عدد | ملاحظات) — والبيانات من طلبات الشراء المسجلة في البرنامج.
+   التجميع: كل طلب = نفس رقم PR، أو نفس تاريخ الطلب لو مفيش رقم PR. */
+let prSheetView=false;
+function prNote(p){
+  if(String(p.notes||'').trim())return p.notes;
+  const n=(typeof notices!=='undefined'?notices:[]).find(x=>x.ref===p.ref);
+  return n?String(n.dept||''):'';
+}
+function prGroups(){
+  const src=(typeof purchases!=='undefined'&&purchases?purchases:[]).filter(p=>String(p.item||'').trim());
+  const map=new Map();
+  src.forEach(p=>{
+    const key=String(p.prNo||'').trim()||String(p.rdate||'').trim()||'بدون تاريخ';
+    if(!map.has(key))map.set(key,{key,prNo:String(p.prNo||'').trim(),date:String(p.rdate||''),items:[]});
+    const g=map.get(key);g.items.push(p);
+    if(!g.date&&p.rdate)g.date=String(p.rdate);
+  });
+  const L=Array.from(map.values()).sort((a,b)=>String(a.date||'9999-99-99').localeCompare(String(b.date||'9999-99-99'))||String(a.key).localeCompare(String(b.key)));
+  L.forEach((g,i)=>{
+    g.no=i+1;
+    g.delivered=g.items.filter(p=>DELV(p)!=='لم يتم').length;
+    g.status=(g.delivered===g.items.length)?'تم التوريد':'لم يتم';
+  });
+  return L;
+}
+function prDateTxt(d){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d||''));return m?((+m[3])+'-'+(+m[2])+'-'+m[1]):String(d||'')}
+function prSheetToggle(){
+  return `<div class="card"><div class="row"><b style="flex:1">طلبات الشراء</b>
+  <button class="btn sm ${prSheetView?'alt':''}" onclick="prSheetView=false;render()">الطلبات المسجلة (الجدول)</button>
+  <button class="btn sm ${prSheetView?'':'alt'}" onclick="prSheetView=true;render()">ورقة الطلبات المجمعة</button></div></div>`;
+}
+function vPRSheet(){
+  const L=prGroups();
+  const items=L.reduce((a,g)=>a+g.items.length,0);
+  const open=L.filter(g=>g.status!=='تم التوريد').length;
+  const body=L.map(g=>{
+    const n=g.items.length;
+    return g.items.map((p,i)=>`<tr>
+      ${i===0?`<td rowspan="${n}"><b>${g.no}</b></td><td rowspan="${n}" dir="ltr">${esc(prDateTxt(g.date))}</td>`:''}
+      <td class="l">${esc(p.item||'')}</td><td>${esc(p.qty??'')}</td><td class="l">${esc(prNote(p))}</td>
+      ${i===0?`<td rowspan="${n}" class="${g.status==='تم التوريد'?'s-ok':'s-warn'}">${esc(g.status)}</td>
+      <td rowspan="${n}" class="noprint"><button class="btn sm alt" onclick="openEdit('purchases','${p.id}')">تعديل</button></td>`:''}
+    </tr>`).join('');
+  }).join('');
+  return `<div class="card"><div class="grid">
+   <div class="k"><b>${L.length}</b>طلب</div><div class="k"><b>${items}</b>بند</div>
+   <div class="k ${open?'s-warn':'s-ok'}"><b>${open}</b>طلب لسه مجاش</div>
+   <div class="k s-ok"><b>${L.length-open}</b>تم توريده</div></div>
+   <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button class="btn" onclick="prSheetView=false;render()">＋ إضافة صنف (من الجدول)</button>
+    <button class="btn alt" onclick="prSheetPrint(false)">طباعة زي الأصل</button>
+    <button class="btn alt" onclick="prSheetPrint(true)">طباعة بالحالة</button>
+    <button class="btn alt" onclick="prSheetXlsx()">تصدير Excel</button>
+   </div>
+   <div class="msg">الورقة بتتولد من <b>طلبات الشراء المسجلة في البرنامج</b> (نفس الجدول اللي في التاب التاني، المرتبط بإخطارات الصيانة). كل طلب = أصناف بنفس رقم PR، أو بنفس تاريخ الطلب لو مفيش رقم PR. الحالة «تم التوريد» لما كل أصناف الطلب تكون اتورت.</div></div>
+  <div class="card wrap"><table><tr>${['م','التاريخ','الصنف','عدد','ملاحظات','الحالة','إجراء'].map(x=>`<th>${x}</th>`).join('')}</tr>
+  ${body||'<tr><td colspan="7">مفيش طلبات شراء مسجلة — سجّلها من «الطلبات المسجلة (الجدول)»</td></tr>'}</table></div>`;
+}
+function prSheetPrint(withStatus){
+  const L=prGroups();if(!L.length){alert('مفيش طلبات شراء مسجلة');return}
+  const cols=withStatus?['م','التاريخ','الصنف','عدد','ملاحظات','الحالة']:['م','التاريخ','الصنف','عدد','ملاحظات'];
+  let body='';
+  L.forEach(g=>{
+    const n=g.items.length;
+    g.items.forEach((p,i)=>{
+      body+=`<tr>${i===0?`<td rowspan="${n}"><b>${g.no}</b></td><td rowspan="${n}" dir="ltr">${esc(prDateTxt(g.date))}</td>`:''}<td class="l">${esc(p.item||'')}</td><td>${esc(p.qty??'')}</td><td class="l">${esc(prNote(p))}</td>${withStatus&&i===0?`<td rowspan="${n}">${esc(g.status)}</td>`:''}</tr>`;
+    });
+  });
+  const old=document.getElementById('prv');if(old)old.remove();
+  const o=document.createElement('div');o.id='prv';
+  o.innerHTML=`<div class="prtools"><b>ورقة طلبات الشراء</b><div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div id="prpages"><div class="prpage rtl" style="direction:rtl">
+   <div style="text-align:center;font-size:17px;font-weight:700;margin-bottom:8px">طلبات الشراء</div>
+   <table style="table-layout:fixed;width:100%"><thead><tr>${cols.map((c,i)=>`<th style="width:${i===0?'7%':i===1?'13%':i===2?'38%':i===3?'9%':i===4?'25%':'8%'}">${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
+  </div></div>`;
+  document.body.appendChild(o);
+  const s=document.createElement('style');s.id='prs_pg';s.textContent='@media print{@page{size:A4 portrait;margin:10mm}}';document.head.appendChild(s);
+  setTimeout(()=>window.print(),150);
+}
+function prSheetXlsx(){
+  const L=prGroups();if(!L.length){alert('مفيش طلبات شراء مسجلة');return}
+  const aoa=[['طلبات الشراء'],[],['م','التاريخ','الصنف','عدد','ملاحظات']];
+  const merges=[{s:{r:0,c:0},e:{r:0,c:4}}];
+  L.forEach(g=>{
+    const start=aoa.length;
+    g.items.forEach(p=>aoa.push([g.no,prDateTxt(g.date),p.item||'',p.qty??'',prNote(p)]));
+    if(g.items.length>1){merges.push({s:{r:start,c:0},e:{r:start+g.items.length-1,c:0}},{s:{r:start,c:1},e:{r:start+g.items.length-1,c:1}})}
+  });
+  const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=merges;ws['!cols']=[{wch:6},{wch:14},{wch:40},{wch:7},{wch:32}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'طلبات الشراء');
+  dl('طلبات_الشراء_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+}
 function vPurch(){
+  if(prSheetView)return prSheetToggle()+vPRSheet();
   const need=notices.filter(n=>n.needbuy==='نعم'&&n.status!=='تم الإصلاح').sort((a,b)=>a.n-b.n);
   const undef=need.filter(n=>!purchases.some(p=>p.ref===n.ref)).length;
   const needCard=`<div class="card"><b>إخطارات الصيانة العلاجية التي تحتاج شراء (${need.length}) – غير محدد لها صنف: ${undef}</b>
@@ -22,7 +116,7 @@ function vPurch(){
     h+=`<tr><td class="noprint"><input type="checkbox" ${prSel.has(p.id)?'checked':''} onchange="togglePR('${p.id}',this.checked)"></td><td>${p.k}</td><td>${refSel}</td><td class="l">${esc(n.dept||p.notes)}</td><td class="l">${esc(p.item)}</td><td>${p.qty??''}</td><td>${esc(p.prNo||'')}</td><td>${fd(p.rdate)}</td>
     <td class="${aprOf(p)==='تمت الموافقة'?'s-ok':'s-bad'}"><select onchange="setApproval('${p.id}',this.value)">${APR.map(s=>`<option ${s===aprOf(p)?'selected':''}>${s}</option>`).join('')}</select></td>
     <td class="${['تم الشراء/التوريد','صرف من المخزن','تم التركيب'].includes(p.status)?'s-ok':p.status==='لم يُطلب'?'s-bad':'s-warn'}"><select onchange="setPurchStatus('${p.id}',this.value)">${PST.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select></td><td class="${DELV(p)==='لم يتم'?'s-warn':'s-ok'}">${DELV(p)==='لم يتم'?'—  لم يتم':'✓ '+DELV(p)}</td><td>${fd(p.ddate)}</td><td>${fd(p.idate)}</td><td class="noprint"><div style="display:flex;gap:4px;justify-content:center"><button class="btn sm alt" onclick="openEdit('purchases','${p.id}')">تعديل</button><button class="btn sm" style="background:#b42318" onclick="delItem('purchases','${p.id}')">حذف</button></div></td></tr>`});
-  return h+'</table></div>';
+  return prSheetToggle()+h+'</table></div>';
 }
 async function addItemFor(ref,id){
   const item=$('#ni_'+id).value.trim();if(!item){alert('اكتب اسم الصنف');return}
