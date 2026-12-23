@@ -20,9 +20,9 @@ function vBackup(){
   ${bkCheck()}<div class="card"></div>`;
 }
 /* كل المجموعات اللي بتتدخل النسخة — أي مجموعة جديدة لازم تتضاف هنا وفي restoreJSON وbackupXlsx */
-const BK_COLS=['notices','purchases','rounds','settings','assets','stock','jobsheets','assetLog','attendance','audit','tasks','taskRuns','readings','vendors','pmDocs','gasLog','kpiSnap'];
-const BK_NEW=['tasks','taskRuns','readings','vendors','pmDocs','gasLog','kpiSnap','attachments'];
-const bkData=()=>({app:'maintenance',v:2,at:new Date().toISOString(),notices,purchases,rounds,settings,assets,stock,jobsheets,assetLog,attendance,audit:auditLog,tasks,taskRuns,readings,vendors,pmDocs,gasLog,kpiSnap,
+const BK_COLS=['notices','purchases','rounds','settings','assets','stock','jobsheets','assetLog','attendance','audit','tasks','taskRuns','readings','vendors','pmDocs','gasLog','kpiSnap','pmCells'];
+const BK_NEW=['tasks','taskRuns','readings','vendors','pmDocs','gasLog','kpiSnap','pmCells','attachments'];
+const bkData=()=>({app:'maintenance',v:2,at:new Date().toISOString(),notices,purchases,rounds,settings,assets,stock,jobsheets,assetLog,attendance,audit:auditLog,tasks,taskRuns,readings,vendors,pmDocs,gasLog,kpiSnap,pmCells,
   /* المرفقات بتتحفظ كمetadata فقط لو حجمها كبير؛ الصور نفسها في مجموعة attachments ومش بتتحط في الـJSON لتقليل الحجم */
   attachmentsMeta:attachments.map(a=>({id:a.id,ref:a.ref,kind:a.kind,name:a.name,size:a.size,at:a.at}))});
 function backupJSON(){const d=bkData();dl('نسخة_احتياطية_'+ymd(new Date())+'.json',new Blob([JSON.stringify(d)],{type:'application/json'}));localStorage.setItem('lastBackup',ymd(new Date()));render()}
@@ -48,7 +48,7 @@ async function restoreJSON(f){
   const m=document.getElementById('bkmsg');let c=0;
   const put=async(col,arr)=>{for(const x of arr){const {id,...rest}=x;await db.collection(col).doc(id).set(rest);c++;if(m&&c%20===0)m.textContent='جاري الاستعادة... '+c}};
   await put('notices',d.notices||[]);await put('purchases',d.purchases||[]);await put('assets',d.assets||[]);await put('assetLog',d.assetLog||[]);await put('jobsheets',d.jobsheets||[]);await put('stock',d.stock||[]);await put('attendance',d.attendance||[]);
-  await put('tasks',d.tasks||[]);await put('taskRuns',d.taskRuns||[]);await put('readings',d.readings||[]);await put('vendors',d.vendors||[]);await put('pmDocs',d.pmDocs||[]);await put('gasLog',d.gasLog||[]);await put('kpiSnap',d.kpiSnap||[]);
+  await put('tasks',d.tasks||[]);await put('taskRuns',d.taskRuns||[]);await put('readings',d.readings||[]);await put('vendors',d.vendors||[]);await put('pmDocs',d.pmDocs||[]);await put('gasLog',d.gasLog||[]);await put('kpiSnap',d.kpiSnap||[]);await put('pmCells',d.pmCells||[]);
   for(const [id,r] of Object.entries(d.rounds||{})){await db.collection('rounds').doc(id).set(r);c++}
   if(m)m.textContent='تمت استعادة '+c+' سجل.';toast('تمت الاستعادة ✓');
 }

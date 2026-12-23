@@ -50,21 +50,13 @@ const pmDue=()=>{
   return tasks.filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo).filter(x=>x.due<=we).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
 };
 const pmBadge=()=>pmDue().filter(x=>x.late).length;
-/* حقول القيم المقاسة للمهمة: [المفتاح، العنوان، الوحدة، أدنى، أعلى، النوع]
-   النوع: num = رقم، chk = سليم/عيب/لا يوجد، txt = نص.
-   الأولوية لحقول المهمة نفسها (t.vals) اللي بتيجي من شيت الفحص، وبعدها استنتاج من نص المهمة. */
+/* القرار (٢٣ ديسمبر ٢٠٢٦): قراءات الغازات بس — ضغط شبكة الغازات (P15) وضغط منافذ الغازات (P38).
+   أي بند مش غازات ملهوش أي حقل قياس حتى لو فيه قيم قديمة متسجلة. */
 function pmValFields(t){
+  if(!/غاز/.test(String(t.system||'')))return [];
   if(Array.isArray(t.vals)&&t.vals.length)return t.vals.map(v=>[v[0],v[1],v[2]||'',+v[3]||0,+v[4]||0,v[5]||'num']);
-  /* بنود الخطة نقاط قراءتها معرّفة صريحة — مفيش استنتاج من نص البند (كان بيعمل نقطة ضغط عامة بدون حدود مكررة) */
-  if(t.planItem)return [];
-  const s=(t.task||'')+' '+(t.std||''),out=[];
-  if(/فولت|جهد/.test(s))out.push(['volt','الفولت','V',380,420,'num']);
-  if(/تردد|هرتز/.test(s))out.push(['freq','التردد','Hz',49,51,'num']);
-  if(/أمبير|امبير/.test(s))out.push(['amp','الأمبير','A',0,0,'num']);
-  if(/ضغط|مانومتر/.test(s))out.push(['press','الضغط','bar',0,0,'num']);
-  if(/ساعات|عداد/.test(s))out.push(['hours','ساعات التشغيل','h',0,0,'num']);
-  if(/حرارة|درجة/.test(s))out.push(['temp','الحرارة','°C',0,0,'num']);
-  return out;
+  if(t.read)return [['press','الضغط','bar',0,0,'num']];
+  return [];
 }
 /* عرض حقل قيمة حسب نوعه */
 function pmValInput(f){
@@ -105,7 +97,7 @@ function vPM(){
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
-  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['read','القراءات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
+  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cells','متابعة الخطة'],['cover','مطابقة الخطة'],['read','قراءات الغازات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
@@ -125,8 +117,9 @@ function vPM(){
   }
   if(pmTab==='forms')h+=vPMForms();
   if(pmTab==='techs')h+=vPMTechs();
-  if(pmTab==='cover')h+=vPMCoverage();
+  if(pmTab==='cells')h+=vPMCells();
   if(pmTab==='read')h+=vReadings();
+  if(pmTab==='cover')h+=vPMCoverage();
   if(pmTab==='water')h+=vWater();
   if(pmTab==='gas')h+=vGas();
   return h;
@@ -372,6 +365,74 @@ async function pmTechDel(i){
   const d=document.getElementById('tcd');if(d)d.remove();
   toast('اتحذف ✓');render();
 }
+/* ============ متابعة الخطة: تعليم الخانة واختيار الفني ============ */
+let pmcF={form:'',year:''};
+function pmcForms(){
+  let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
+  return F.filter(f=>f.layout==='matrix'&&(f.group==='متابعة'||f.group==='خطة'));
+}
+function pmcForm(fid){return pmcForms().find(x=>x.id===fid)||null}
+function pmcCur(){
+  const L=pmcForms();
+  const id=pmcF.form||((L.find(f=>f.group==='متابعة')||L[0]||{}).id||'');
+  const f=pmcForm(id)||L[0]||null;
+  return {f,y:+pmcF.year||new Date().getFullYear(),L};
+}
+function vPMCells(){
+  const {f,y,L}=pmcCur();
+  if(!f)return '<div class="card">مفيش نماذج متابعة مسجلة</div>';
+  const rows=(f.rows||[]);
+  const body=rows.map((r,ri)=>{
+    if(r&&typeof r==='object'&&r.h)return `<tr><td colspan="13" style="background:#eef2f6;font-weight:700;text-align:right;padding:5px 8px">${esc(r.h)}</td></tr>`;
+    return `<tr><td class="l" style="font-size:12px">${esc(r)}</td>${MX_MONTHS.map((c,mi)=>{
+      const cell=pmCellGet(f.id,String(r),y,mi+1);
+      return `<td style="padding:2px"><button class="btn sm ${cell?'':'alt'}" style="min-width:36px;padding:5px 2px;font-size:11px" onclick="pmCellDlg(${ri},${mi+1})">${cell?'✓':(f.group==='متابعة'?'○':'●')}</button></td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  const cnt=((typeof pmCells!=='undefined'&&pmCells)?pmCells:[]).filter(c=>c.formId===f.id&&+c.year===y).length;
+  return `<div class="card"><b>متابعة الخطة — علّم الخانة</b>
+  <div class="msg">دوس على أي خانة (بند × شهر) وعلّمها منفّذة ✓ — من غير اسم فني. ونفس الخانة تقدر تشيل منها العلامة.</div>
+  <div class="grid" style="margin-top:8px">
+   <label>النموذج<select onchange="pmcF.form=this.value;render()">${L.map(x=>`<option value="${esc(x.id)}" ${x.id===f.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <label>السنة<input type="number" min="2024" max="2100" value="${y}" onchange="pmcF.year=this.value;render()"></label>
+   <div class="k"><b>${cnt}</b>خانة معلّمة</div></div>
+  <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmcPrint()">معاينة وطباعة المصفوفة</button></div>
+  <div class="wrap" style="margin-top:8px;overflow-x:auto"><table style="min-width:920px"><tr><th style="width:24%">البند / المكان</th>${MX_MONTHS.map(c=>`<th style="font-size:10px">${esc(c)}</th>`).join('')}</tr>${body}</table></div></div>`;
+}
+function pmcPrint(){const {f,y}=pmcCur();if(f)pmfPreview(f.id,12,y)}
+function pmCellDlg(ri,month){
+  const {f,y}=pmcCur();if(!f)return;
+  const row=(f.rows||[])[ri];if(row==null)return;
+  const cell=pmCellGet(f.id,String(row),y,month);
+  const old=document.getElementById('pcd');if(old)old.remove();
+  const d=document.createElement('div');d.id='pcd';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:72;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML=`<div class="card" style="max-width:470px;width:100%">
+   <b>${esc(String(row))} — ${esc(MX_MONTHS[month-1])} ${y}</b>
+   <div class="msg" style="margin:8px 0">الخانة بتتعلّم ✓ من غير اسم فني.</div>
+   <div class="row" style="margin-top:10px;justify-content:flex-end;flex-wrap:wrap">
+    <button class="btn" onclick="pmCellSave(${ri},${month})">تم التنفيذ ✓</button>
+    ${cell?`<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmCellDel(${ri},${month})">إزالة العلامة</button>`:''}
+    <button class="btn alt" onclick="document.getElementById('pcd').remove()">إلغاء</button></div></div>`;
+  document.body.appendChild(d);
+}
+async function pmCellSave(ri,month){
+  const {f,y}=pmcCur();if(!f)return;
+  const row=(f.rows||[])[ri];if(row==null)return;
+  const id=pmCellId(f.id,String(row),y,month);
+  const o={formId:f.id,fam:f.fam||'',row:String(row),year:+y,month:+month,at:new Date().toISOString(),byUser:true};
+  await db.collection('pmCells').doc(id).set(o);
+  if(typeof pmCells==='undefined')pmCells=[];
+  const i=pmCells.findIndex(c=>c.id===id);if(i>=0)pmCells[i]={id,...o};else pmCells.push({id,...o});
+  const d=document.getElementById('pcd');if(d)d.remove();toast('اتعلّمت ✓');render();
+}
+async function pmCellDel(ri,month){
+  const {f,y}=pmcCur();if(!f)return;
+  const row=(f.rows||[])[ri];if(row==null)return;
+  const id=pmCellId(f.id,String(row),y,month);
+  await db.collection('pmCells').doc(id).delete();
+  if(typeof pmCells!=='undefined'){const i=pmCells.findIndex(c=>c.id===id);if(i>=0)pmCells.splice(i,1)}
+  const d=document.getElementById('pcd');if(d)d.remove();toast('اتشالت ✓');render();
+}
 function pmBfDlg(){
   if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))){alert('الملء الجماعي متاح لحساب مدير الصيانة بس');return}
   const plan=pmBfPlan(),n=plan.length,tn=new Set(plan.map(x=>x.t.id)).size;
@@ -547,16 +608,13 @@ async function pmSeed(){
     const o={code:pmCodeFor(it.system),system:it.system,assetCode:it.asset||'',task:it.task,freq:it.freq,everyN:1,std:it.std||'',executor:it.exec||'داخلي',vendorId:'',estMin:it.est||15,planRef:it.ref,planItem:it.k,source:'نموذج معتمد',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
     tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
   }
-  /* تحديث بنود الخطة المسجلة بالفعل بحقول القيمة اللي اتحددت بعد كده (من غير تكرار) */
-  for(const it of PLAN_ITEMS){
-    if(!it.vals)continue;
-    const ex=tasks.find(t=>t.planItem===it.k);
-    if(!ex)continue;
-    const cur=JSON.stringify(ex.vals||null),want=JSON.stringify(it.vals);
-    if(cur===want)continue;
-    /* أي نقطة قراءة قديمة اتشالت من الخطة (زي الضغط العام للطلمبات) بتتبدل بالنقط الجديدة */
-    if(Array.isArray(ex.vals))ex.vals.forEach(f=>{if(f&&f[0]&&!it.vals.some(g=>g[0]===f[0]))console.log('pm-seed: نقطة قديمة اتشالت',it.k,f[0])});
-    await db.collection('tasks').doc(ex.id).update({vals:it.vals});ex.vals=it.vals;upd++;
+  /* ضبط نقاط القراءة: الغازات بس (P15 ضغط الشبكة، P38 ضغط المنافذ)، وأي بند تاني قيمه بتتشال */
+  for(const t of tasks){
+    if(!t.planItem)continue;
+    const it=PLAN_ITEMS.find(p=>p.k===t.planItem);
+    const want=(/غاز/.test(String(t.system||''))&&it&&it.vals)?it.vals:[];
+    if(JSON.stringify(t.vals||[])===JSON.stringify(want))continue;
+    await db.collection('tasks').doc(t.id).update({vals:want});t.vals=want;upd++;
   }
   for(const d of PM_DECISIONS){
     const ex=tasks.find(t=>t.planItem===d.k);
@@ -565,14 +623,14 @@ async function pmSeed(){
       ex.status='موقوف';ex.active=false;ex.freq=d.freq;ex.note=d.decision;cf++;
     }
   }
-  toast('تمت إضافة '+add+' مهمة'+(upd?'، وتحديث حدود قراءة في '+upd+' بند':'')+(link?'، وربط '+link+' بند قديم':'')+'، وتطبيق '+cf+' قرار');
+  toast('تمت إضافة '+add+' مهمة'+(upd?'، وشيل نقاط القراءة من '+upd+' بند':'')+(link?'، وربط '+link+' بند قديم':'')+'، وتطبيق '+cf+' قرار');
   pmTab='cover';render();
 }
 function pmExport(){
   const wb=XLSX.utils.book_new();
   const ws=XLSX.utils.json_to_sheet(tasks.map(t=>{const i=pmInfo(t);return{الكود:t.code,النظام:t.system,الأصل:t.assetCode,المهمة:t.task,التكرار:t.freq,كل:t.everyN,المعيار:t.std,'الفني (حسب التخصص والتاريخ)':pmTechFor(t,i.due)||'',المنفّذ:t.executor,الشركة:(pmVend(t.vendorId)||{}).name||'',الزمن:t.estMin,'بند الخطة':t.planRef,المصدر:t.source,الحالة:t.status||'نشط','آخر تنفيذ':i.last?i.last.doneAt:'',الاستحقاق:i.due}}));
   XLSX.utils.book_append_sheet(wb,ws,'المهام الوقائية');
-  const ws2=XLSX.utils.json_to_sheet(taskRuns.map(r=>{const t=tasks.find(x=>x.id===r.taskId)||{};return{الكود:t.code||'',المهمة:t.task||'',الاستحقاق:r.due,التاريخ:r.doneAt,المنفّذ:r.by,النتيجة:r.result,القيم:Object.entries(r.values||{}).map(([k,v])=>k+': '+v).join(' | '),ملاحظات:r.note}}));
+  const ws2=XLSX.utils.json_to_sheet(taskRuns.map(r=>{const t=tasks.find(x=>x.id===r.taskId)||{};return{الكود:t.code||'',المهمة:t.task||'',الاستحقاق:r.due,التاريخ:r.doneAt,المنفّذ:r.by,النتيجة:r.result,ملاحظات:r.note}}));
   XLSX.utils.book_append_sheet(wb,ws2,'سجل التنفيذ');
   dl('الخطة_الوقائية_'+ymd(new Date())+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
 }
@@ -611,7 +669,6 @@ async function pmImportXlsx(f){
     const sys=String(r['النظام']||r.system||'').trim(),freq=String(r['التكرار']||r.freq||'شهري').trim();
     if(tasks.some(t=>t.task===task&&t.system===sys))continue;
     const o={code:String(r['الكود']||'').trim()||pmCodeFor(sys),system:sys,assetCode:String(r['الأصل']||'').trim(),task,freq:FREQ.includes(freq)?freq:'شهري',everyN:+r['كل']||1,std:String(r['المعيار']||'').trim(),executor:String(r['المنفّذ']||'داخلي'),vendorId:'',estMin:+r['الزمن']||15,planRef:String(r['بند الخطة']||'').trim(),source:String(r['المصدر']||'إضافة يدوية'),active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
-    const vv=pmParseVals(r['القيم']);if(vv.length)o.vals=vv;
     const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);c++;
   }
   toast('تم استيراد '+c+' مهمة');render();

@@ -7,6 +7,7 @@ function rdAssetList(){return [...new Set([...assets.map(a=>a.code),...readings.
 function rdPoints(){
   const out=[];
   (typeof tasks!=='undefined'?tasks:[]).filter(t=>t.active!==false&&t.status!=='موقوف').forEach(t=>{
+    if(!/غاز/.test(String(t.system||'')))return;   /* قراءات الغازات بس (قرار المستخدم) */
     const vf=pmValFields(t);
     if(!vf.length)return;
     const i=pmInfo(t);
@@ -27,7 +28,9 @@ function vReadings(){
   const pts=rdPoints();
   const due=pts.filter(p=>p.late||p.week),late=pts.filter(p=>p.late);
   const shown=rdShow==='late'?late:rdShow==='all'?pts:due;
-  const list=readings.filter(r=>(!rdF.asset||r.assetCode===rdF.asset)&&(!rdF.kind||r.kind===rdF.kind));
+  const gasCodes=new Set(tasks.filter(t=>/غاز/.test(String(t.system||''))).map(t=>t.assetCode).filter(Boolean));
+  const isGas=r=>{const t=r.taskId?tasks.find(x=>x.id===r.taskId):null;return t?/غاز/.test(String(t.system||'')):(r.assetCode?gasCodes.has(r.assetCode):false)};
+  const list=readings.filter(r=>isGas(r)&&(!rdF.asset||r.assetCode===rdF.asset)&&(!rdF.kind||r.kind===rdF.kind));
   const out=list.filter(rdOut).length;
   const assetsSel=rdAssetList();
   const chart=rdChart(list);
@@ -40,9 +43,8 @@ function vReadings(){
       <td><button class="btn sm" onclick="rdDlg('${p.t.id}','${p.key}')">تسجيل قراءة</button></td></tr>`;
   };
   return `<div class="card"><div class="row" style="align-items:center">
-    <b style="flex:1">القراءات الفنية</b>
+    <b style="flex:1">قراءات الغازات الطبية</b>
     <button class="btn alt" onclick="rdGuide()">📘 دليل التشغيل</button>
-    <button class="btn alt" onclick="rdNew=!rdNew;render()">${rdNew?'إخفاء نموذج القراءة':'＋ قراءة لأصل تاني'}</button>
   </div>
   <div class="grid" style="margin-top:8px">
     <div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>نقطة قراءة متأخرة</div>
@@ -50,24 +52,12 @@ function vReadings(){
     <div class="k"><b>${pts.length}</b>نقطة قراءة معرّفة في الخطة</div>
     <div class="k ${out?'s-bad':''}"><b>${out}</b>قراءة خارج الحدود</div>
   </div>
-  <div class="msg" style="margin-top:6px">القراءات المستحقة بتتحسب من بنود الخطة اللي ليها قيمة مقاسة (فولت/تردد/أمبير/ضغط/ساعات/حرارة) — نفس استحقاق البند وتكراره.</div></div>
-
-  ${rdNew?`<div class="card"><b>تسجيل قراءة فنية لأي أصل</b><div class="row" style="margin-top:6px">
-  <label>التاريخ<input type="date" id="rd_at" value="${pmToday()}"></label>
-  <label>الأصل (الكود)<input id="rd_asset" list="rdal" data-keep="1"><datalist id="rdal">${assetsSel.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
-  <label>النوع<select id="rd_kind">${RD_KINDS.map(k=>`<option>${k}</option>`).join('')}</select></label>
-  <label>القيمة<input id="rd_val" type="number" step="0.1" style="width:110px"></label>
-  <label>الوحدة<input id="rd_unit" style="width:80px" placeholder="V / Hz / bar"></label>
-  <label>الحد الأدنى<input id="rd_min" type="number" step="0.1" style="width:100px"></label>
-  <label>الحد الأعلى<input id="rd_max" type="number" step="0.1" style="width:100px"></label>
-  <label>ملاحظات<input id="rd_note" data-keep="1"></label>
-  <button class="btn" onclick="rdAdd()">تسجيل</button></div>
-  <div class="msg">القراءة اللي بره الحدود بتتعلّم بالأحمر تلقائياً، وبتتحول لتنبيه في لوحة المؤشرات.</div></div>`:''}
+  <div class="msg" style="margin-top:6px">قراءات الغازات بس: ضغط شبكة الغازات (يومي) وضغط منافذ الغازات في الغرف (أسبوعي) — نفس استحقاق البند وتكراره. باقي الأنظمة بقت فحص وتأكيد ✓ من غير أرقام.</div></div>
 
   <div class="card"><div class="fbar"><label>اعرض<select onchange="rdShow=this.value;render()">
     <option value="due" ${rdShow==='due'?'selected':''}>المستحق (متأخر + هذا الأسبوع)</option>
     <option value="late" ${rdShow==='late'?'selected':''}>المتأخر بس</option>
-    <option value="all" ${rdShow==='all'?'selected':''}>كل نقاط القراءة</option></select></label>
+    <option value="all" ${rdShow==='all'?'selected':''}>كل نقاط قراءة الغازات</option></select></label>
     <span class="msg">${shown.length} نقطة${pts.length?'':' — مفيش بنود في الخطة ليها قيمة مقاسة، استخدم «قراءة لأصل تاني» أو اضبط حقول القيمة في بند الخطة'}</span></div>
   <div class="wrap" style="margin-top:6px"><table><tr>${['الكود','نقطة القراءة','النظام','النوع','الوحدة','الحدود','التكرار','آخر قراءة','الاستحقاق','الحالة','إجراء'].map(x=>`<th>${x}</th>`).join('')}</tr>
   ${shown.map(pRow).join('')||'<tr><td colspan="11">مفيش نقاط قراءة مستحقة دلوقتي</td></tr>'}</table></div></div>
