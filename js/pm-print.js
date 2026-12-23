@@ -409,7 +409,30 @@ function pmfWeekPrint(){
   <div id="prpages">${pages}</div>`;
   document.body.appendChild(o);
 }
+/* ضبط كل صفحة نموذج على ورقة A4 واحدة: عرض الصفحة بعرض ورقة الطباعة بالظبط،
+   وبعدين تصغير ارتفاعات الصفوف، ولو لسه فيه زيادة تصغير بسيط للصفحة كلها (من غير قص أي صف) */
+function pmFitPages(){
+  const av={p:285*96/25.4,l:198*96/25.4};
+  const pages=document.querySelectorAll('#prpages .prpage');
+  for(const p of pages){
+    const land=p.classList.contains('pl'),max=av[land?'l':'p'];
+    p.style.width=(land?'1077px':'748px');
+    const rows=[...p.querySelectorAll('tr[style*="height"]')];
+    let sum=0;
+    rows.forEach(tr=>{const m=/height:\s*(\d+)px/.exec(tr.getAttribute('style')||'');const b=+(tr.getAttribute('data-h')||(m?m[1]:0))||0;tr.setAttribute('data-h',b);sum+=b});
+    let h=p.getBoundingClientRect().height;
+    const overhead=Math.max(0,h-sum);
+    if(sum>0&&h>max){
+      const f=(max*0.97-overhead)/sum;
+      if(f<1)rows.forEach(tr=>{tr.style.height=Math.max(12,Math.round(+tr.getAttribute('data-h')*f))+'px'});
+    }
+    h=p.getBoundingClientRect().height;
+    let z=1;
+    for(let q=0;q<4&&h>max;q++){z=Math.max(0.45,z*max/h*0.99);p.style.zoom=z;h=p.getBoundingClientRect().height}
+  }
+}
 function pmDoPrintAll(){
+  try{pmFitPages()}catch(e){}
   const s=document.createElement('style');s.id='ebt_pg';
   s.textContent='@media print{@page{size:A4;margin:6mm}@page land{size:A4 landscape;margin:6mm}@page port{size:A4 portrait;margin:6mm}.prtools{display:none}#prpages .prpage{width:100%;padding:0;break-after:page}#prpages .prpage.pl{page:land}#prpages .prpage.pp{page:port}}';
   document.head.appendChild(s);window.print();setTimeout(()=>{const x=document.getElementById('ebt_pg');if(x)x.remove()},1500);
