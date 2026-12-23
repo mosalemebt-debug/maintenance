@@ -33,7 +33,7 @@ function vReadings(){
   const chart=rdChart(list);
   const pRow=p=>{
     const st=p.late?'<span class="s-bad">متأخر</span>':p.week?'<span class="s-warn">هذا الأسبوع</span>':'<span class="msg">قادم</span>';
-    const lim=(p.mn||p.mx)?((p.mn||'—')+' → '+(p.mx||'—')):'<span class="msg">مش محدد</span>';
+    const lim=(p.mn||p.mx)?((p.mn||'—')+' → '+(p.mx||'—')+' <a href="#" onclick="rdLimits(\''+p.t.id+'\',\''+p.key+'\');return false" style="font-size:10px">✎</a>'):'<span class="s-warn">بدون حدود</span> <a href="#" onclick="rdLimits(\''+p.t.id+'\',\''+p.key+'\');return false" style="font-size:10px">حدّد</a>';
     return `<tr><td><b>${esc(p.t.code||'')}</b></td><td class="l">${esc(p.t.task)}</td><td>${esc(p.t.system||'')}</td><td>${esc(p.label)}</td><td>${esc(p.unit||'—')}</td><td class="msg">${lim}</td><td>${esc(p.t.freq||'')}</td>
       <td class="${p.out?'s-bad':''}">${p.last?esc(p.last.value)+' <span class="msg">('+fd(p.last.at)+')</span>':'<span class="msg">—</span>'}</td>
       <td class="${p.late?'s-bad':''}">${fd(p.due)}</td><td>${st}</td>
@@ -121,6 +121,36 @@ async function rdSaveRun(t,date,values){
   const o={taskId:t.id,due:pmInfo(t).due,doneAt:date,by:window.USER_EMAIL||'',result:'تم',values,note:'تسجيل قراءة من صفحة القراءات',at:new Date().toISOString()};
   taskRuns.unshift({id:rid,...o});
   await db.collection('taskRuns').doc(rid).set(o);
+}
+/* ===== تحديد/تعديل حدود نقطة قراءة ===== */
+function rdLimits(taskId,key){
+  const t=tasks.find(x=>x.id===taskId);if(!t)return;
+  const vf=pmValFields(t);const f=vf.find(x=>x[0]===key);if(!f)return;
+  const old=document.getElementById('rdl');if(old)old.remove();
+  const d=document.createElement('div');d.id='rdl';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:75;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML=`<div class="card" style="max-width:520px;width:100%">
+   <b>حدود القراءة: ${esc(f[1])} — ${esc(t.code||'')}</b>
+   <div class="msg">${esc(t.task)}<br>الحدود بتتطبق على كل القراءات الجديدة لنفس النقطة، والقديم ما بيتغيّرش.</div>
+   <div class="grid" style="margin-top:8px">
+    <label>الوحدة<input id="rdl_unit" value="${esc(f[2]||'')}" placeholder="bar / A / h"></label>
+    <label>الحد الأدنى<input id="rdl_min" type="number" step="0.1" value="${f[3]||''}"></label>
+    <label>الحد الأعلى<input id="rdl_max" type="number" step="0.1" value="${f[4]||''}"></label>
+   </div>
+   <div class="msg">سيب الحد فاضي أو صفر لو النقطة دي مش ليها حد (زي عدّاد ساعات التشغيل).</div>
+   <div class="row" style="margin-top:8px"><button class="btn" onclick="rdLimitsSave('${t.id}','${f[0]}')">حفظ الحدود</button><button class="btn alt" onclick="document.getElementById('rdl').remove()">إلغاء</button></div>
+  </div>`;
+  document.body.appendChild(d);
+}
+async function rdLimitsSave(taskId,key){
+  const t=tasks.find(x=>x.id===taskId);if(!t)return;
+  const g=k=>{const e=document.getElementById(k);return e?e.value:''};
+  const vf=pmValFields(t).map(f=>[f[0],f[1],f[2]||'',+f[3]||0,+f[4]||0]);
+  const i=vf.findIndex(f=>f[0]===key);if(i<0)return;
+  vf[i][2]=g('rdl_unit').trim();vf[i][3]=+g('rdl_min')||0;vf[i][4]=+g('rdl_max')||0;
+  await db.collection('tasks').doc(t.id).update({vals:vf});
+  t.vals=vf;
+  const box=document.getElementById('rdl');if(box)box.remove();
+  toast('تم حفظ حدود القراءة ✓');render();
 }
 /* ===== دليل التشغيل ===== */
 function rdGuide(){

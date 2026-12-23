@@ -55,6 +55,8 @@ const pmBadge=()=>pmDue().filter(x=>x.late).length;
    الأولوية لحقول المهمة نفسها (t.vals) اللي بتيجي من شيت الفحص، وبعدها استنتاج من نص المهمة. */
 function pmValFields(t){
   if(Array.isArray(t.vals)&&t.vals.length)return t.vals.map(v=>[v[0],v[1],v[2]||'',+v[3]||0,+v[4]||0,v[5]||'num']);
+  /* بنود الخطة والدليل نقاط قراءتها معرّفة صريحة — مفيش استنتاج من نص البند (كان بيعمل نقطة ضغط عامة بدون حدود مكررة) */
+  if(t.planItem||t.guideItem)return [];
   const s=(t.task||'')+' '+(t.std||''),out=[];
   if(/فولت|جهد/.test(s))out.push(['volt','الفولت','V',380,420,'num']);
   if(/تردد|هرتز/.test(s))out.push(['freq','التردد','Hz',49,51,'num']);
@@ -458,12 +460,34 @@ function vPMCoverage(){
 /* ================= استيراد واستخراج ================= */
 async function pmSeed(){
   if(!confirm('هيتم إنشاء المهام الوقائية من بنود خطة المرافق (3.2.8) وخريطة الدليل، ووسم كل مهمة بمصدرها. المهام الموجودة مش هتتكرر. تكمل؟'))return;
-  let add=0,link=0,cf=0;
+  let add=0,link=0,cf=0,upd=0;
+  const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
   for(const it of PLAN_ITEMS){
     if(tasks.some(t=>t.planItem===it.k))continue;
+    /* بند قديم مسجل بنفس النظام والتكرار والنص (من إصدار سابق) بيتحوّل لبند الخطة بدل إنشاء نسخة مكررة */
+    const legacy=tasks.find(t=>!t.planItem&&t.active!==false&&t.system===it.system&&t.freq===it.freq&&norm(t.task)===norm(it.task));
+    if(legacy){
+      const patch={planItem:it.k,planRef:it.ref};
+      if(it.vals)patch.vals=it.vals;
+      if(it.read)patch.read=true;
+      await db.collection('tasks').doc(legacy.id).update(patch);Object.assign(legacy,patch);link++;continue;
+    }
     const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);
     const o={code:pmCodeFor(it.system),system:it.system,assetCode:it.asset||'',task:it.task,freq:it.freq,everyN:1,std:it.std||'',executor:it.exec||'داخلي',vendorId:it.vendor?((vendors.find(v=>v.name.includes(it.vendor))||{}).id||''):'',estMin:it.est||15,planRef:it.ref,planItem:it.k,source:'خطة 3.2.8',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
+    if(it.vals)o.vals=it.vals;
+    if(it.read)o.read=true;
     tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
+  }
+  /* تحديث بنود الخطة المسجلة بالفعل بحقول القيمة اللي اتحددت بعد كده (من غير تكرار) */
+  for(const it of PLAN_ITEMS){
+    if(!it.vals)continue;
+    const ex=tasks.find(t=>t.planItem===it.k);
+    if(!ex)continue;
+    const cur=JSON.stringify(ex.vals||null),want=JSON.stringify(it.vals);
+    if(cur===want)continue;
+    /* أي نقطة قراءة قديمة اتشالت من الخطة (زي الضغط العام للطلمبات) بتتبدل بالنقط الجديدة */
+    if(Array.isArray(ex.vals))ex.vals.forEach(f=>{if(f&&f[0]&&!it.vals.some(g=>g[0]===f[0]))console.log('pm-seed: نقطة قديمة اتشالت',it.k,f[0])});
+    await db.collection('tasks').doc(ex.id).update({vals:it.vals});ex.vals=it.vals;upd++;
   }
   for(const it of GUIDE_ITEMS){
     if(tasks.some(t=>t.guideItem===it.k))continue;
@@ -471,7 +495,27 @@ async function pmSeed(){
     if(same){await db.collection('tasks').doc(same.id).update({guideRef:'دليل ص10 – '+it.k});same.guideRef='دليل ص10 – '+it.k;link++;continue}
     const nid='pm'+Date.now()+'-'+DEV+Math.random().toString(36).slice(2,4);
     const o={code:pmCodeFor(it.system),system:it.system,assetCode:'',task:it.task,freq:it.freq,everyN:1,std:'',executor:'داخلي',vendorId:'',estMin:15,planRef:'دليل ص10',guideItem:it.k,source:'دليل ص10',active:true,status:'نشط',start:pmToday(),created:new Date().toISOString()};
+    if(it.vals)o.vals=it.vals;
     tasks.push({id:nid,...o});await db.collection('tasks').doc(nid).set(o);add++;
+  }
+  /* تحديث حدود بنود الدليل المسجلة بالفعل */
+  for(const it of GUIDE_ITEMS){
+    if(!it.vals)continue;
+    const ex=tasks.find(t=>t.guideItem===it.k);
+    if(!ex)continue;
+    if(JSON.stringify(ex.vals||null)===JSON.stringify(it.vals))continue;
+    await db.collection('tasks').doc(ex.id).update({vals:it.vals});ex.vals=it.vals;upd++;
+  }
+  /* دمج: بند دليل اتعمل له مهمة لوحده وفي نفس الوقت فيه بند خطة نشط بنفس النظام والتكرار
+     (زي قراءة ضغط الشبكة الأسبوعية اللي بقت نقطتين في بند الخطة) — المهمة المكررة بتتوقف من غير حذف */
+  for(const it of GUIDE_ITEMS){
+    const own=tasks.find(t=>t.guideItem===it.k&&!t.planItem);
+    if(!own||own.active===false)continue;
+    const twin=tasks.find(t=>t.id!==own.id&&t.planItem&&t.active!==false&&t.system===it.system&&t.freq===it.freq);
+    if(!twin)continue;
+    if((typeof taskRuns!=='undefined'?taskRuns:[]).some(r=>r.taskId===own.id))continue;
+    await db.collection('tasks').doc(own.id).update({active:false,status:'موقوف',note:'مدمج في بند الخطة '+twin.planItem+' (نفس النظام والتكرار) — مش محتاج قراءة منفصلة'});
+    own.active=false;own.status='موقوف';own.note='مدمج في بند الخطة '+twin.planItem;link++;
   }
   for(const d of PM_DECISIONS){
     const ex=tasks.find(t=>t.planItem===d.k);
@@ -480,7 +524,7 @@ async function pmSeed(){
       ex.status='موقوف';ex.active=false;ex.freq=d.freq;ex.note=d.decision;cf++;
     }
   }
-  toast('تمت إضافة '+add+' مهمة، وربط '+link+' بند من الدليل، وتطبيق '+cf+' قرار');
+  toast('تمت إضافة '+add+' مهمة'+(upd?'، وتحديث حدود قراءة في '+upd+' بند':'')+'، وربط '+link+' بند من الدليل، وتطبيق '+cf+' قرار');
   pmTab='cover';render();
 }
 function pmExport(){

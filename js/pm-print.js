@@ -215,7 +215,7 @@ function pmFormById(id){try{return PM_FORMS.find(f=>f.id===id)||null}catch(e){re
 function pmFormTasks(f){
   if(!f||!f.fam)return[];
   const T=(typeof tasks!=='undefined'&&tasks)?tasks:[];
-  return T.filter(t=>t.active!==false&&ebtFamily(t.system)===f.fam);
+  return T.filter(t=>t.active!==false&&t.read!==true&&ebtFamily(t.system)===f.fam);
 }
 function pmFormRuns(f,m,y){
   const ids=pmFormTasks(f).map(t=>t.id),pre=y+'-'+String(m).padStart(2,'0');
