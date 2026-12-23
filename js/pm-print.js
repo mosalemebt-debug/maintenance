@@ -305,11 +305,8 @@ function pmfPeriods(f,m,y,runs,yearText){
   const weekly=f.layout==='weekly';
   const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:MONTH_AR.slice();
   const items=(f.items||[]).slice();
-  /* الورقة المعتمدة: ١٢ شهر في الهيدر، وصفوف البيانات فيها ٤ خانات تنفيذ كل واحدة مدمجة على ٣ شهور */
-  const nSlots=weekly?cols.length:4;
-  const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1)
-    :runs.filter(r=>{const mm=+String(r.doneAt||'').slice(5,7);return mm>=3*i+1&&mm<=3*i+3});
-  const pw=weekly?Math.max(4,Math.round((100-3-25)/cols.length)):Math.max(4,Math.round((100-3-25)/12));
+  const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1):runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===i+1);
+  const pw=Math.max(4,Math.round((100-3-25)/cols.length));
   const per=weekly?Math.max(78,Math.floor(760/Math.max(1,items.length))):Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
   const sr=weekly?Math.max(26,Math.min(150,Math.round(760/(3*Math.max(1,items.length))))):Math.max(20,Math.round(per/3));
   const dim=new Date(y,m,0).getDate(),pad2=v=>String(v).padStart(2,'0');
@@ -320,27 +317,26 @@ function pmfPeriods(f,m,y,runs,yearText){
   const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${corner}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
   const today=(typeof pmToday==='function'?pmToday():'');
   const wEnd=j=>{const dm2=new Date(y,m,0).getDate();return y+'-'+pad2(m)+'-'+pad2(Math.min(dm2,(j+1)*7))};
-  const qEnd=j=>{const mm=3*j+3;const dm3=new Date(y,mm,0).getDate();return y+'-'+pad2(mm)+'-'+pad2(dm3)};
   const dmOf=v=>{const t=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(t)?t.slice(8,10)+'/'+t.slice(5,7):''};
   const techAt=(d)=>{
     try{if(typeof pmTechFor==='function'){const n=pmTechFor({system:String((f.unit||f.name||''))+' '+(f.fam||''),trade:f.fam||''},d);if(n)return n}}catch(e){}
     return '';
   };
-  const sigOf=(j)=>{const rs=hitOf(j);if(!rs.length)return '';const r=rs[rs.length-1];const d=String(r.doneAt||'').slice(0,10);
+  const sigOf=(j)=>{const rs=hitOf(j);if(!rs.length)return '';const r=rs[0];const d=String(r.doneAt||'').slice(0,10);
     const n=techAt(d);if(n)return n;const by=String(r.by||'').trim();
     return (by&&by!=='داخلي'&&by!=='شركة')?by:''};
-  /* الشهري زي الأسبوعي: اسم الفني في التوقيع و✓ في الملاحظات. الـ× للفترة اللي فاتت من غير تنفيذ
+  /* الشهري زي الأسبوعي: اسم الفني في التوقيع و✓ في الملاحظات. الـ× للشهر اللي فات من غير تنفيذ
      (في النماذج الشهرية بس — النموذج السنوي مش مستحق كل شهر) */
   const cadMonthly=/شهري/.test(String(f.cad||''));
-  const colEnd=j=>weekly?wEnd(j):qEnd(j);
+  const mEnd=j=>{const dm3=new Date(y,j+1,0).getDate();return y+'-'+pad2(j+1)+'-'+pad2(dm3)};
+  const colEnd=j=>weekly?wEnd(j):mEnd(j);
   const noteOf=(j)=>{if(hitOf(j).length)return '✓';if(!(weekly||cadMonthly))return '';if(today&&colEnd(j)<today)return '×';return ''};
-  const span=weekly?'':' colspan="3"';
-  const numAt=i=>(f.nums&&f.nums[i])?f.nums[i]:(i+1);
   const body=items.map((l,i)=>{
-    const dates=Array.from({length:nSlots},(_,j)=>{const rs=hitOf(j);const dv=rs.length?rs.map(r=>dmOf(r.doneAt)).filter(Boolean).join(' · '):'';return `<td class="box pbox"${span}>${dv?'<span dir="ltr" style="unicode-bidi:isolate">'+esc(dv)+'</span>':''}</td>`}).join('');
-    const sigs=Array.from({length:nSlots},(_,j)=>`<td class="box pbox sg${weekly?'':' sgm'}"${span}>${esc(sigOf(j))}</td>`).join('');
-    const notes=Array.from({length:nSlots},(_,j)=>`<td class="pbox sg${weekly?'':' sgm'}"${span}>${noteOf(j)}</td>`).join('');
-    return `<tr style="height:${sr}px"><td rowspan="3">${numAt(i)}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
+    const dates=cols.map((c,j)=>{const rs=hitOf(j);const dv=rs.length?dmOf(rs[0].doneAt):'';return `<td class="box pbox">${dv?'<span dir="ltr" style="unicode-bidi:isolate">'+esc(dv)+'</span>':''}</td>`}).join('');
+    const sigs=cols.map((c,j)=>`<td class="box pbox sg${weekly?'':' sgm'}">${esc(sigOf(j))}</td>`).join('');
+    const notes=cols.map((c,j)=>`<td class="pbox sg${weekly?'':' sgm'}">${noteOf(j)}</td>`).join('');
+    const numAt=(f.nums&&f.nums[i])?f.nums[i]:(i+1);
+    return `<tr style="height:${sr}px"><td rowspan="3">${numAt}</td><td rowspan="3" class="it">${esc(l)}</td><td class="lab">التاريخ</td>${dates}</tr>
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
