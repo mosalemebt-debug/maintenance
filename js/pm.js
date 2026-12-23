@@ -366,7 +366,7 @@ async function pmTechDel(i){
   toast('اتحذف ✓');render();
 }
 /* ============ متابعة الخطة: تعليم الخانة واختيار الفني ============ */
-let pmcF={form:'',year:''};
+let pmcF={form:'',year:''},pmcPick={},pmcScope='all';
 function pmcForms(){
   let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
   return F.filter(f=>f.layout==='matrix'&&(f.group==='متابعة'||f.group==='خطة'));
@@ -397,7 +397,56 @@ function vPMCells(){
    <label>السنة<input type="number" min="2024" max="2100" value="${y}" onchange="pmcF.year=this.value;render()"></label>
    <div class="k"><b>${cnt}</b>خانة معلّمة</div></div>
   <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmcPrint()">معاينة وطباعة المصفوفة</button></div>
+  ${pmcBulkCard(f,y)}
   <div class="wrap" style="margin-top:8px;overflow-x:auto"><table style="min-width:920px"><tr><th style="width:24%">البند / المكان</th>${MX_MONTHS.map(c=>`<th style="font-size:10px">${esc(c)}</th>`).join('')}</tr>${body}</table></div></div>`;
+}
+function pmcBulkCard(f,y){
+  const mOpts=(sel)=>Array.from({length:12},(_,i)=>`<option value="${i+1}" ${sel===i+1?'selected':''}>${MX_MONTHS[i]}</option>`).join('');
+  const dataRows=(f.rows||[]).map((r,i)=>({r,i})).filter(x=>!(x.r&&typeof x.r==='object'&&x.r.h));
+  const list=pmcScope==='pick'?`<div class="wrap" style="max-height:220px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px"><table><tr><th>الصف</th><th>يتعلّم</th></tr>${dataRows.map(x=>`<tr><td class="l">${esc(String(x.r))}</td><td><input type="checkbox" ${pmcPick[x.i]?'checked':''} onchange="pmcPick[${x.i}]=this.checked"></td></tr>`).join('')}</table></div>`:'';
+  const hasBatch=((typeof pmCells!=='undefined'&&pmCells)?pmCells:[]).some(c=>c.formId===f.id&&+c.year===y&&c.batch);
+  return `<div class="card" style="margin-top:8px"><b>تعبئة دفعة واحدة</b>
+  <div class="msg">تعلّم كل الخانات في نطاق تحدده من غير ما تدوس خانة خانة. التعليم اليدوي زي ما هو.</div>
+  <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
+   <label>من شهر<select id="pbc_f">${mOpts(1)}</select></label>
+   <label>إلى شهر<select id="pbc_t">${mOpts(12)}</select></label>
+   <label>الصفوف<select id="pbc_s" onchange="pmcScope=this.value;render()"><option value="all" ${pmcScope==='all'?'selected':''}>كل البنود</option><option value="pick" ${pmcScope==='pick'?'selected':''}>صفوف محددة</option></select></label>
+  </div>${list}
+  <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn" onclick="pmcBulk()">علّم الخانات</button>
+  ${hasBatch?`<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmcBulkUndo()">تراجع عن آخر تعبئة</button>`:''}</div></div>`;
+}
+async function pmcBulk(){
+  const {f,y}=pmcCur();if(!f)return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+  let a=+g('pbc_f')||1,b=+g('pbc_t')||12;if(a>b){const t=a;a=b;b=t}
+  const scope=g('pbc_s')||'all';
+  const rows=(f.rows||[]).map((r,i)=>({r,i})).filter(x=>!(x.r&&typeof x.r==='object'&&x.r.h));
+  const sel=scope==='all'?rows:rows.filter(x=>pmcPick[x.i]);
+  if(!sel.length){alert('اختار صف واحد على الأقل');return}
+  const todo=[];
+  sel.forEach(x=>{for(let m=a;m<=b;m++){const id=pmCellId(f.id,String(x.r),y,m);if(!pmCells.some(c=>c.id===id))todo.push({id,row:String(x.r),m})}});
+  if(!todo.length){alert('كل الخانات في النطاق معلّمة بالفعل');return}
+  if(!confirm('تعلّم '+todo.length+' خانة في «'+f.name+'» من '+MX_MONTHS[a-1]+' لـ'+MX_MONTHS[b-1]+' '+y+'؟'))return;
+  if(typeof pmCells==='undefined')pmCells=[];
+  const batch='b'+Date.now();
+  for(let i=0;i<todo.length;i+=15){
+    await Promise.all(todo.slice(i,i+15).map(c=>{
+      const o={formId:f.id,fam:f.fam||'',row:c.row,year:+y,month:c.m,at:new Date().toISOString(),bulk:true,batch};
+      return db.collection('pmCells').doc(c.id).set(o).then(()=>{const k=pmCells.findIndex(z=>z.id===c.id);if(k>=0)pmCells[k]={id:c.id,...o};else pmCells.push({id:c.id,...o})}).catch(()=>{});
+    }));
+  }
+  toast('اتعلّمت '+todo.length+' خانة ✓');render();
+}
+async function pmcBulkUndo(){
+  const {f,y}=pmcCur();if(!f)return;
+  const mine=pmCells.filter(c=>c.formId===f.id&&+c.year===y&&c.batch);
+  if(!mine.length){alert('مفيش تعبئة جماعية في النموذج والسنة دول');return}
+  const last=mine.map(c=>c.batch).sort().pop();
+  const del=mine.filter(c=>c.batch===last);
+  if(!confirm('تراجع عن تعبئة '+del.length+' خانة (آخر دفعة)؟'))return;
+  for(let i=0;i<del.length;i+=15){await Promise.all(del.slice(i,i+15).map(c=>db.collection('pmCells').doc(c.id).delete().catch(()=>{})))}
+  for(const c of del){const k=pmCells.findIndex(z=>z.id===c.id);if(k>=0)pmCells.splice(k,1)}
+  toast('اترجع عن '+del.length+' خانة ✓');render();
 }
 function pmcPrint(){const {f,y}=pmcCur();if(f)pmfPreview(f.id,12,y)}
 function pmCellDlg(ri,month){
