@@ -4,6 +4,18 @@
 /* الشكل من ورقة العميل (م | التاريخ | الصنف | عدد | ملاحظات) — والبيانات من طلبات الشراء المسجلة في البرنامج.
    التجميع: كل طلب = نفس رقم PR، أو نفس تاريخ الطلب لو مفيش رقم PR. */
 let prSheetView=false;
+/* تنظيف مرة واحدة: مستندات طلبات الشراء التجريبية اللي اتكتبت بالغلط في إصدار 98 (المجموعة prSheet)
+   بتمسح المستندات اللي خانتهم source = "ملف طلبات الشراء" بس، وأي مستند تاني في المجموعة بيتساب. */
+async function prSheetCleanup(){
+  try{
+    if(!db)return;
+    if(localStorage.getItem('prSheetClean')==='1')return;
+    const snap=await db.collection('prSheet').where('source','==','ملف طلبات الشراء').get();
+    const docs=(snap&&snap.docs)||[];
+    for(const d of docs){await db.collection('prSheet').doc(d.id).delete()}
+    localStorage.setItem('prSheetClean','1');
+  }catch(e){}
+}
 function prNote(p){
   if(String(p.notes||'').trim())return p.notes;
   const n=(typeof notices!=='undefined'?notices:[]).find(x=>x.ref===p.ref);

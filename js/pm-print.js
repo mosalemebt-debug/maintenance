@@ -518,9 +518,10 @@ function pmYearForms(){
   });
 }
 /* اليومي والأسبوعي: صفحة لكل شهر · الشهري والسنوي: صفحة واحدة للسنة (أعمدتها ١٢ شهر) */
-function pmYearPages(year){
+function pmYearPages(year,only){
   const out=[];
   pmYearForms().forEach(f=>{
+    if(only&&!only.has(f.id))return;
     if(f.layout==='daily'||f.layout==='weekly'){for(let m=1;m<=12;m++)out.push({f,m});}
     else out.push({f,m:12});
   });
@@ -554,9 +555,9 @@ function pmYearSrcTbl(a){
   <table style="border-collapse:collapse;font-size:11px;margin-top:4px"><tr>
   ${['الشهر','إجمالي','من دفعة الملء','مسجل بنفسه','معدّل يدويًا'].map(h=>`<th style="border:1px solid #c5ccd6;padding:3px 6px;background:#eef3f8">${h}</th>`).join('')}</tr>${rows}</table>`;
 }
-function pmYearPrint(year){
+function pmYearPrint(year,only){
   const y=+year||new Date().getFullYear();
-  const pages=pmYearPages(y);
+  const pages=pmYearPages(y,only);
   if(!pages.length){alert('مفيش نماذج ليها مهام في الخطة');return}
   const a=pmYearAudit(y);
   const yr=String(y);
@@ -569,13 +570,68 @@ function pmYearPrint(year){
   }).join('');
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
-  o.innerHTML=`<div class="prtools"><b>نماذج الخطة الوقائية — سنة ${y} (يناير → ديسمبر)</b>
-  <div class="msg">${a.pages} صفحة · ${a.forms} نموذج · التنفيذات المسجلة في السنة: ${a.runs}${a.runsNoForm?' · منها '+a.runsNoForm+' لمهمة ملهاش نموذج مطابق (مش هتظهر في أي صفحة)':''}${a.noForm.length?' · '+a.noForm.length+' مهمة نشطة ملهاش نموذج مطابق':''}</div>
+  const nF=new Set(pages.map(p=>p.f.id)).size;
+  o.innerHTML=`<div class="prtools"><b>نماذج الخطة الوقائية — سنة ${y} (يناير → ديسمبر)${only?' — المختار بس':''}</b>
+  <div class="msg">${pages.length} صفحة · ${nF} نموذج${only?' (من '+a.forms+')':''} · التنفيذات المسجلة في السنة: ${a.runs}${a.runsNoForm?' · منها '+a.runsNoForm+' لمهمة ملهاش نموذج مطابق (مش هتظهر في أي صفحة)':''}${a.noForm.length?' · '+a.noForm.length+' مهمة نشطة ملهاش نموذج مطابق':''}</div>
   <div class="msg">الصفحات زي الورقة المعتمدة بالظبط — مفيش صفوف ولا أعمدة ولا ملاحظات زيادة. اللي بيتحط في الخانات هو ✓ التنفيذ بس، واللي مش متسجل بيفضل فاضي.</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div>
   ${pmYearSrcTbl(a)}</div>
   <div id="prpages">${html}</div>`;
   document.body.appendChild(o);
+}
+/* ---------- اختيار نماذج للطباعة (واحد أو أكثر) ---------- */
+let pmfPick=null,pmfQ='',pmfFam='all';
+function pmfSel(){if(!pmfPick)pmfPick=new Set();return pmfPick}
+function pmfCount(){
+  const n=pmfSel().size,b=document.getElementById('pmf_go');
+  if(b)b.textContent='طباعة المختار ('+n+')';
+  return n;
+}
+function pmfToggle(id,on){const s=pmfSel();if(on)s.add(id);else s.delete(id);pmfCount()}
+function pmfAll(on){
+  const s=pmfSel();
+  pmYearForms().forEach(f=>{if(on)s.add(f.id);else s.delete(f.id)});
+  document.querySelectorAll('#pmf_tbl input[type=checkbox]').forEach(cb=>{cb.checked=!!on});
+  pmfCount();
+}
+function pmfFamSet(v){pmfFam=String(v||'all');pmfApplyFilter()}
+function pmfFilter(v){pmfQ=String(v||'').trim();pmfApplyFilter()}
+function pmfApplyFilter(){
+  const q=pmfQ.toLowerCase();
+  document.querySelectorAll('#pmf_tbl tr[data-k]').forEach(tr=>{
+    const okQ=!q||String(tr.getAttribute('data-k')||'').toLowerCase().includes(q);
+    const okF=pmfFam==='all'||String(tr.getAttribute('data-fam')||'')===pmfFam;
+    tr.style.display=(okQ&&okF)?'':'none';
+  });
+}
+function pmfPrintSel(){
+  const s=pmfSel();
+  if(!s.size){alert('علّم نموذج واحد على الأقل من القائمة، وبعدها دوس «طباعة المختار».');return}
+  const el=document.getElementById('pmf_year_sel');
+  const y=+(el&&el.value)||new Date().getFullYear();
+  pmYearPrint(y,s);
+}
+function pmfPickCard(){
+  const F=pmYearForms().slice().sort((a,b)=>{
+    const g=['اليومي','الاسبوعي','الشهري','السنوي'];
+    const d=g.indexOf(String(a.group||'').replace(/^ال/,''))-g.indexOf(String(b.group||'').replace(/^ال/,''));
+    return d||String(a.name||'').localeCompare(String(b.name||''),'ar');
+  });
+  const fams=[...new Set(F.map(f=>String(f.fam||'')))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ar'));
+  const sel=pmfSel();
+  const rows=F.map((f,i)=>`<tr data-k="${esc(f.id+' '+f.name+' '+(f.code||'')+' '+(f.fam||''))}" data-fam="${esc(f.fam||'')}">
+  <td style="text-align:center"><input type="checkbox" ${sel.has(f.id)?'checked':''} onchange="pmfToggle('${esc(f.id)}',this.checked)"></td>
+  <td style="text-align:center">${i+1}</td><td>${esc(f.name)}</td><td style="text-align:center">${esc(String(f.group||'').replace(/^ال/,''))}</td><td style="text-align:center">${esc(f.fam||'')}</td><td style="text-align:center;direction:ltr">${esc(f.code||'')}</td></tr>`).join('');
+  const nowY=new Date().getFullYear();
+  return `<div class="card"><b>طباعة نماذج مختارة — علّم اللي عايزه</b>
+  <div class="msg">علّم نموذج أو أكتر من القائمة (${F.length} نموذج)، وبعدها «طباعة المختار» بيطبع اللي متحدد بس بنفس شكل الورقة المعتمدة. «طباعة الكل» تحت لسه شغالة زي ما هي.</div>
+  <div class="row" style="margin-top:8px"><label>بحث<input id="pmf_q" data-keep="1" value="${esc(pmfQ)}" placeholder="اسم النموذج أو الكود أو التخصص" oninput="pmfFilter(this.value)"></label>
+  <label>التخصص<select id="pmf_fam" onchange="pmfFamSet(this.value)"><option value="all">كل التخصصات</option>${fams.map(x=>`<option value="${esc(x)}" ${pmfFam===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label>السنة<input id="pmf_year_sel" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label>
+  <button class="btn alt" onclick="pmfAll(true)">تحديد الكل</button>
+  <button class="btn alt" onclick="pmfAll(false)">إلغاء الكل</button>
+  <button class="btn" id="pmf_go" onclick="pmfPrintSel()">طباعة المختار (${sel.size})</button></div>
+  <div class="wrap" style="margin-top:8px"><table id="pmf_tbl"><tr><th></th><th>#</th><th>النموذج</th><th>الدورية</th><th>التخصص</th><th>الكود</th></tr>${rows}</table></div></div>`;
 }
 function vPMForms(){
   let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
@@ -589,8 +645,8 @@ function vPMForms(){
   const nowY=now.getFullYear(),a=pmYearAudit(nowY);
   const yearCard=`<div class="card"><b>نماذج السنة كلها — من يناير لحد ديسمبر ${nowY}</b>
   <div class="msg">بتطبع ${a.pages} صفحة لـ${a.forms} نموذج، مليانة من سجل تنفيذ الخطة (بما فيه المسجل بأثر رجعي): اليومي والأسبوعي صفحة لكل شهر، والشهري والسنوي صفحة واحدة بالسنة. الشهر اللي مفيهوش تنفيذ بيطلع فاضي زي حالته.</div>
-  <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة نماذج السنة</button></div></div>`;
-  return yearCard+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج والشهر — المعاينة بتطلع بشكل النموذج المعتمد ومليانة باللي اتنفذ فعلاً من سجل الخطة الوقائية (الأيام/الأسابيع/الشهور + اسم المنفّذ)، والتوقيع فاضي للطباعة الورقية.<br>في نماذج خطة/متابعة الصيانة: السنة اللي تكتبها في خانة السنة بتظهر في عنوان النموذج؛ لو سيبتها فاضية تطلع نقط فاضية.</div>
+  <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة الكل (${a.forms} نموذج · ${a.pages} صفحة)</button></div></div>`;
+  return yearCard+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج والشهر — المعاينة بتطلع بشكل النموذج المعتمد ومليانة باللي اتنفذ فعلاً من سجل الخطة الوقائية (الأيام/الأسابيع/الشهور + اسم المنفّذ)، والتوقيع فاضي للطباعة الورقية.<br>في نماذج خطة/متابعة الصيانة: السنة اللي تكتبها في خانة السنة بتظهر في عنوان النموذج؛ لو سيبتها فاضية تطلع نقط فاضية.</div>
   <div class="grid" style="margin-top:8px">
     <label>النموذج<select id="pmf_f">${opts}</select></label>
     <label>الشهر<input id="pmf_m" type="number" min="1" max="12" value="${now.getMonth()+1}"></label>

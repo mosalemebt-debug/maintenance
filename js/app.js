@@ -6,6 +6,7 @@ async function init(){
   nav();render();
   try{db=wrapDb(await claude.use('db'))}catch(e){db=null}
   if(!db){$('#main').insertAdjacentHTML('afterbegin','<div class="card s-bad">تعذر الاتصال بقاعدة البيانات؛ راجع إعدادات firebase-config.js.</div>');return}
+  if(typeof prSheetCleanup==='function')prSheetCleanup();
   if(window.ROLE==='entry'){tab='e_round';nav();render();return}
   if(window.ROLE==='custom'){tab=firstTab();nav();render()}
   if(window.ROLE==='admin'){db.collection('users').onSnapshot(s=>{usersList=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});db.collection('inbox').onSnapshot(s=>procInbox(s.docs.map(d=>({id:d.id,o:d.data()}))))}
