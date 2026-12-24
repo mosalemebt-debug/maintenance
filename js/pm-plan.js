@@ -15,20 +15,127 @@ function planCadChip(c){
   const col={'يومي':'#0b6b53','أسبوعي':'#1b4f9c','شهري':'#7a4a00','نصف سنوي':'#6b2d8c','سنوي':'#8c1d2d'}[c]||'#444';
   return `<span class="pchip" style="background:${col}">${esc(c)}</span>`;
 }
+/* نظام الثلاجات: بنود من ورق العميل المعتمد، مضافة لخطة المرافق عشان النماذج التلاتة تفضل مطبوعة */
+(function(){
+  try{
+    const sys={name:'نظام الثلاجات',rows:[
+      {cad:'يومي',form:'الثلاجات-اليومى',items:['التأكد من إغلاق الباب بإحكام وعدم وجود تسريب للهواء.','عدم وجود اصوات غير منضبطه لثلاجه','التأكد من سلامة الإضاءة الداخلية','الملاحظات']},
+      {cad:'أسبوعي',form:'الثلاجات-اسبوعى',items:['لتأكد من سلامة الثرموستات وأجهزة التحكم في الحرارة.','عمل صيانة كاملة لدورة التبريد','قياس ضغط الفريون والتأكد من عدم وجود تسريب']},
+      {cad:'شهري ونصف سنوي',form:'الثلاجات-شهري-ونصف-سنوي',items:['قياس ضغط الفريون والتأكد من عدم وجود تسريب','فحص الموتور (Compressor) والتأكد من عدم وجود اهتزازات أو ارتفاع حرارة']}
+    ]};
+    const g=(PM_PLAN.groups||[]).find(x=>/الميكانيكية/.test(String(x.name||'')))||(PM_PLAN.groups||[])[PM_PLAN.groups.length-1];
+    if(g&&!(g.systems||[]).some(x=>String(x.name||'')==='نظام الثلاجات'))g.systems.push(sys);
+    /* صف قراءات اختبار المولد بدون حمل (أسبوعي) — الفني بيسجل القراءات على النموذج */
+    const gen=(g&&(g.systems||[]).find(x=>/صيانة المولد/.test(String(x.name||''))))||null;
+    if(gen&&!(gen.rows||[]).some(r=>r.form==='قراءات-المولد-بدون-حمل-اسبوعي')){
+      (gen.rows=gen.rows||[]).push({cad:'أسبوعي',form:'قراءات-المولد-بدون-حمل-اسبوعي',code:'EBT-EFS-FRM-043',items:['جهد المولد (V)','التردد (Hz)','تيار الحمل (A) — بدون حمل','ضغط زيت المحرك (bar)','حرارة مياه التبريد (°C)','سرعة الدوران (RPM)','زمن التشغيل (دقيقة)','مستوى الوقود / الزيت']});
+    }
+  }catch(e){}
+})();
+/* الدورية المطبوعة للنموذج بتتبع صف الخطة المرتبط بيه */
+function planFormCad(formId){
+  const hit=planFlat().find(r=>r.form===formId);
+  return hit?String(hit.cad||''):'';
+}
+/* ---------- بنود خطة المرافق: المصدر الوحيد لنماذج الطباعة ---------- */
+/* كل صف في الخطة (نظام + دورية + نموذج + بنود) بيتقرأ من PM_PLAN، وأي تعديل بيتحفظ في مجموعة planRows */
+function planOv(key){
+  const L=(typeof planRows!=='undefined'&&planRows)?planRows:[];
+  return L.find(x=>x.key===key)||null;
+}
+function planFlat(){
+  const out=[];
+  (PM_PLAN.groups||[]).forEach((g,gi)=>(g.systems||[]).forEach((sy,si)=>{
+    (sy.rows||[]).forEach((r,ri)=>{
+      const key=gi+'.'+si+'.'+ri,o=planOv(key);
+      out.push({key,gi,si,ri,grp:g.name,sys:sy.name,
+        cad:(o&&o.cad)?String(o.cad):String(r.cad||''),
+        form:(o&&o.form!=null&&String(o.form).trim()!=='')?String(o.form):String(r.form||''),
+        code:(o&&o.code!=null&&String(o.code).trim()!=='')?String(o.code):String(r.code||''),
+        items:(o&&Array.isArray(o.items))?o.items.slice():(r.items||[]).slice(),
+        edited:!!o});
+    });
+  }));
+  return out;
+}
+function planFormCode(formId){
+  const hit=planFlat().find(r=>r.form===formId&&String(r.code||'').trim()!=='');
+  return hit?String(hit.code):'';
+}
+function planFormItems(formId){
+  const out=[];
+  planFlat().forEach(r=>{if(r.form===formId)(r.items||[]).forEach(t=>{const v=String(t||'').trim();if(v)out.push(v)})});
+  return out;
+}
+let pmeKey='',pmeItems=null,pmeCad='',pmeFormId='',pmeCode='';
+function pmeLoad(key){
+  if(key)pmeKey=key;
+  const r=planFlat().find(x=>x.key===pmeKey);
+  if(!r){pmeItems=[];pmeCad='';pmeFormId='';return}
+  pmeItems=(r.items||[]).slice();pmeCad=r.cad;pmeFormId=r.form;pmeCode=r.code||'';
+}
+function pmeRow(){return planFlat().find(x=>x.key===pmeKey)||null}
+function pmePick(k){pmeLoad(k);render()}
+function pmeReady(){if(!pmeItems)pmeLoad();return !!pmeRow()}
+function pmeSetItem(i,v){if(!pmeReady())return;pmeItems[i]=String(v)}
+function pmeAdd(){if(!pmeReady())return;pmeItems.push('');render()}
+function pmeDel(i){if(!pmeReady())return;pmeItems.splice(i,1);render()}
+function pmeUp(i){if(!pmeReady()||i<1)return;const a=pmeItems,t=a[i-1];a[i-1]=a[i];a[i]=t;render()}
+function pmeDown(i){if(!pmeReady()||i>=pmeItems.length-1)return;const a=pmeItems,t=a[i+1];a[i+1]=a[i];a[i]=t;render()}
+function pmeSetCad(v){pmeCad=String(v)}
+function pmeSetForm(v){pmeFormId=String(v)}
+function pmeSetCode(v){pmeCode=String(v)}
+async function pmeSave(){
+  const r=pmeRow();if(!r){alert('اختار الصف من القائمة الأول');return}
+  const items=(pmeItems||[]).map(x=>String(x||'').trim()).filter(Boolean);
+  if(!items.length){alert('الصف لازم يكون فيه بند واحد على الأقل');return}
+  if(!db){alert('مفيش اتصال بقاعدة البيانات');return}
+  try{
+    await db.collection('planRows').doc(pmeKey).set({key:pmeKey,items,cad:pmeCad||'',form:pmeFormId||'',code:pmeCode||'',at:new Date().toISOString()});
+    toast('اتحفظ ✓ التعديل بيظهر في النموذج المطبوع على طول');
+  }catch(e){alert('مقدرتش أحفظ: '+e.message)}
+}
+async function pmeReset(){
+  const r=pmeRow();if(!r){alert('اختار الصف الأول');return}
+  if(!confirm('ترجّع الصف ده زي الخطة المعتمدة الأصلية؟'))return;
+  if(db){try{await db.collection('planRows').doc(pmeKey).delete()}catch(e){}}
+  pmeLoad(pmeKey);render();toast('رجعت بنود الخطة الأصلية للصف ده');
+}
+function pmeCard(){
+  const L=planFlat();
+  const cur=L.find(x=>x.key===pmeKey)||null;
+  const opts=L.map(r=>`<option value="${esc(r.key)}" ${r.key===pmeKey?'selected':''}>${esc(r.sys.slice(0,46))} — ${esc(r.cad)} — ${esc((pmFormById(r.form)||{}).name||r.form||'بدون نموذج')}</option>`).join('');
+  let forms=[];try{forms=PM_FORMS||[]}catch(e){}
+  const fopts=forms.filter(f=>f.layout!=='matrix').map(f=>`<option value="${esc(f.id)}" ${f.id===pmeFormId?'selected':''}>${esc(f.name)}</option>`).join('');
+  const rows=(pmeItems||[]).map((t,i)=>`<tr><td style="text-align:center">${i+1}</td>
+    <td><input id="pmei_${i}" data-keep="1" value="${esc(t)}" oninput="pmeSetItem(${i},this.value)" style="width:100%"></td>
+    <td style="white-space:nowrap"><button class="btn sm alt" onclick="pmeUp(${i})" title="فوق">▲</button> <button class="btn sm alt" onclick="pmeDown(${i})" title="تحت">▼</button> <button class="btn sm alt" onclick="pmeDel(${i})" title="حذف">✕</button></td></tr>`).join('');
+  return `<div class="card"><b>تعديل بنود الخطة اللي بتطبع في النماذج</b>
+  <div class="msg">كل صف في خطة المرافق بيغذّي نموذج مطبوع. عدّل بنوده (إضافة / تعديل / حذف / ترتيب) أو الدورية أو النموذج المرتبط، واضغط «حفظ» — التعديل بيظهر في الخطة وفي النموذج المطبوع على طول.</div>
+  <div class="row" style="margin-top:8px"><label style="flex:2 1 320px">صف الخطة<select onchange="pmePick(this.value)"><option value="">— اختار —</option>${opts}</select></label>
+  <label>الدورية<select onchange="pmeSetCad(this.value)">${['يومي','أسبوعي','شهري','نصف سنوي','ربع سنوي','سنوي'].map(x=>`<option ${x===pmeCad?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label style="flex:2 1 240px">النموذج المرتبط<select onchange="pmeSetForm(this.value)"><option value="">— بدون —</option>${fopts}</select></label>
+  <label>كود النموذج<input id="pme_code" data-keep="1" dir="ltr" value="${esc(pmeCode)}" oninput="pmeSetCode(this.value)" style="width:170px"></label></div>
+  ${cur?`<div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmeAdd()">+ إضافة بند</button><button class="btn" onclick="pmeSave()">حفظ</button>${cur.edited?'<button class="btn alt" onclick="pmeReset()">رجوع لأصل الخطة</button>':''}${pmeFormId?`<button class="btn alt" onclick="pmfPreview('${esc(pmeFormId)}')">معاينة النموذج</button>`:''}</div>
+  <div class="wrap" style="margin-top:8px"><table><tr><th style="width:44px">م</th><th>بند الفحص</th><th style="width:150px">ترتيب</th></tr>${rows||'<tr><td colspan="3" class="msg">مفيش بنود — اضغط «إضافة بند».</td></tr>'}</table></div>
+  <div class="msg">${esc(cur.grp)} › ${esc(cur.sys)}${cur.edited?' · <b>الصف ده متعدّل ومحفوظ ✅</b>':''}</div>`:'<div class="msg">اختار صف من القائمة عشان تعدّل بنوده.</div>'}
+  </div>`;
+}
 function vPMPlan(){
   const q=norm(planF.q).trim();
   let total=0;
-  const grp=PM_PLAN.groups.map(g=>{
-    const sys=g.systems.map(s=>{
-      const rows=s.rows.map(r=>{
-        const its=r.items.filter(t=>planHit(t,q));
+  const flat=planFlat();
+  const grp=PM_PLAN.groups.map((g,gi)=>{
+    const sys=g.systems.map((sy,si)=>{
+      const rows=flat.filter(r=>r.gi===gi&&r.si===si).map(r=>{
+        const its=(r.items||[]).filter(t=>planHit(t,q));
         if(!its.length)return '';
         total+=its.length;
-        return `<div class="prow">${planCadChip(r.cad)}${r.form?`<button class="btn sm alt" onclick="pmfPreview('${r.form}')">النموذج</button>`:''}
+        return `<div class="prow">${planCadChip(r.cad)}${r.form?`<button class="btn sm alt" onclick="pmfPreview('${esc(r.form)}')">النموذج</button>`:''}<button class="btn sm alt" onclick="pmePick('${esc(r.key)}');window.scrollTo(0,0)">تعديل</button>
           <ul class="pul">${its.map(t=>`<li>${planMark(t,q)}</li>`).join('')}</ul></div>`;
       }).join('');
       if(!rows)return '';
-      return `<div class="psys"><div class="psysn">${esc(s.name)}</div>${rows}</div>`;
+      return `<div class="psys"><div class="psysn">${esc(sy.name)}</div>${rows}</div>`;
     }).join('');
     if(!sys)return '';
     return `<div class="card"><b class="pgrp">${esc(g.name)}</b>${sys}</div>`;
@@ -45,7 +152,7 @@ function vPMPlan(){
     const isH=(e.l<=2&&e.t.length<90);
     return `<div class="psec" style="padding-inline-start:${(lvl-1)*10}px${isH?';font-weight:700':''}">${e.n?`<span class="pnum">${esc(e.n)}</span> `:''}${planMark(e.t,q)}</div>`;
   }).join('');
-  return `<div class="card"><b>خطة المرافق</b><div class="msg">خطة الصيانة الوقائية والتصحيحية للمرافق — منقولة حرفيًا من الخطة المعتمدة (بدون اختصار بنود). اضغط «النموذج» جنب أي بند عنده نموذج معتمد يفتحه.</div>
+  return pmeCard()+`<div class="card"><b>خطة المرافق</b><div class="msg">خطة الصيانة الوقائية والتصحيحية للمرافق — منقولة حرفيًا من الخطة المعتمدة (بدون اختصار بنود). اضغط «النموذج» جنب أي بند عنده نموذج معتمد يفتحه.</div>
   <div class="fbar" style="margin-top:8px"><label style="flex:1 1 100%">بحث في الخطة (نظام، بند، كلمة)<input id="q_pp" data-keep="1" value="${esc(planF.q)}" oninput="liveFilter(this,planF,'q')" placeholder="مثال: مولد، تسريب، شهري، خزانات"></label>
   <button class="btn sm ${planF.v==='cad'?'':'alt'}" onclick="planF.v='cad';render()">الأنظمة والدوريات</button>
   <button class="btn sm ${planF.v==='txt'?'':'alt'}" onclick="planF.v='txt';render()">نص الخطة كامل</button>

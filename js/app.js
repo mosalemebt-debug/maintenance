@@ -25,6 +25,8 @@ async function init(){
   sub('taskRuns',s=>{taskRuns=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.doneAt||b.due||'').localeCompare(String(a.doneAt||a.due||'')));renderSoon()});
   sub('readings',s=>{readings=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('pmCells',s=>{pmCells=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
+  sub('formRows',s=>{formRows=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
+  sub('planRows',s=>{planRows=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
   sub('vendors',s=>{vendors=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));renderSoon()});
   sub('pmDocs',s=>{pmDocs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.approvedAt||'').localeCompare(String(a.approvedAt||'')));renderSoon()});
   sub('attachments',s=>{attachments=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
