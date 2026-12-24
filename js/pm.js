@@ -97,7 +97,7 @@ function vPM(){
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
-  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cells','متابعة الخطة'],['cover','مطابقة الخطة'],['read','قراءات الغازات'],['water','الخزانات والمياه'],['gas','الغازات والأسطوانات']];
+  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
@@ -117,11 +117,8 @@ function vPM(){
   }
   if(pmTab==='forms')h+=vPMForms();
   if(pmTab==='techs')h+=vPMTechs();
-  if(pmTab==='cells')h+=vPMCells();
-  if(pmTab==='read')h+=vReadings();
-  if(pmTab==='cover')h+=vPMCoverage();
-  if(pmTab==='water')h+=vWater();
-  if(pmTab==='gas')h+=vGas();
+      if(pmTab==='cover')h+=vPMCoverage();
+    if(pmTab==='gas')h+=vGas();
   return h;
 }
 function pmForm(t,pfx){

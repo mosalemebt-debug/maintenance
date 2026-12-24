@@ -77,7 +77,7 @@ const DELV=p=>p.status==='تم التركيب'?'تم التركيب':['تم ال
 const stCls=s=>s==='تم الإصلاح'?'s-ok':s==='غير قابل للإصلاح'?'s-bad':s?'s-warn':'';
 let db=null,notices=[],purchases=[],rounds={},tab='daily',assetLog=[],jobsheets=[],assets=[],stock=[],settings={},auditLog=[],rdate=ymd(new Date());
 /* وحدات الصيانة الوقائية والقراءات والشركات والمرفقات (تُملأ من الاشتراكات في app.js) */
-let tasks=[],taskRuns=[],readings=[],vendors=[],pmDocs=[],attachments=[],gasLog=[],kpiSnap=[],pmCells=[];
+let tasks=[],taskRuns=[],readings=[],vendors=[],pmDocs=[],attachments=[],gasLog=[],kpiSnap=[],pmCells=[],formRows=[],planRows=[];
 const $=s=>document.querySelector(s);
 function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
