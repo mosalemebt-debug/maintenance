@@ -9,10 +9,19 @@ const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','ي
 const WK=[6,0,1,2,3,4,5];
 /* الجدول الافتراضي (قابل للتعديل لكل مستخدم): السبت→الثلاثاء 8 ساعات، الجمعة 24، الأربع والخميس إجازة */
 /* الافتراضي للحسابات العادية: السبت→الثلاثاء 8 · الجمعة 24 · الأربع والخميس إجازة · الشهر من 1 */
-const ATT_DEF={std:48,days:{6:{h:8},0:{h:8},1:{h:8},2:{h:8},3:{h:0,off:true},4:{h:0,off:true},5:{h:24}},startDay:1,permMax:2,permMin:120};
+const ATT_DEF={std:48,days:{6:{h:8},0:{h:8},1:{h:8},2:{h:8},3:{h:0,off:true},4:{h:0,off:true},5:{h:24}},startDay:1,permMax:2,permMin:120,ot:true};
 /* افتراضي حساب المدير: الأحد→الخميس 8 · الجمعة والسبت إجازة · الشهر من 21 · إذنين كل واحد ساعتين */
-const ATT_DEF_ADMIN={std:40,days:{0:{h:8},1:{h:8},2:{h:8},3:{h:8},4:{h:8},5:{h:0,off:true},6:{h:0,off:true}},startDay:21,permMax:2,permMin:120};
+const ATT_DEF_ADMIN={std:40,days:{0:{h:8},1:{h:8},2:{h:8},3:{h:8},4:{h:8},5:{h:0,off:true},6:{h:0,off:true}},startDay:21,permMax:2,permMin:120,ot:false};
 const attDefFor=u=>(window.isAdminEmail&&window.isAdminEmail(u))?ATT_DEF_ADMIN:ATT_DEF;
+/* القياسي الأسبوعي = مجموع ساعات الأيام اللي بيشتغل فيها في جدوله هو */
+const attWeekSum=s=>WK.reduce((t,k)=>t+((s.days&&s.days[k]&&!s.days[k].off)?(+s.days[k].h||0):0),0);
+/* نص «قواعد المستخدم» زي ما هي في جدوله */
+function attRulesTxt(u){
+  const s=attSchedOf(u);
+  const on=WK.filter(k=>!s.days[k].off&&+s.days[k].h).map(k=>DAYS[k]+' '+(+s.days[k].h)+' س');
+  const off=WK.filter(k=>s.days[k].off||!+s.days[k].h).map(k=>DAYS[k]);
+  return on.join(' · ')+(off.length?' · إجازة: '+off.join(' و'):'')+' · القياسي '+attWeekSum(s)+' س/أسبوع'+(s.ot?'':' · بدون أوفرتايم')+' · '+s.permMax+' إذن × '+(s.permMin/60)+' ساعة في الشهر · الشهر من '+s.startDay;
+}
 const LEG='__old';
 let attendance=[],attM='',attMUser=null,attUser='';
 const myEmail=()=>String(window.USER_EMAIL||'local').toLowerCase();
@@ -37,6 +46,7 @@ function attMFor(){if(attMUser!==attCur()){attMUser=attCur();attM=attPer(ymd(new
 const hm=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?(+m[1])*60+(+m[2]):null};
 const t12=t=>{const n=hm(t);if(n===null)return '—';const h=Math.floor(n/60),m=n%60;return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'ص':'م')};
 const t12n=n=>t12(String(Math.floor((n%1440)/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'));
+const attExpTxt=n=>n===null?'—':t12n(n)+(n>=1440?' (اليوم التالي)':'');
 const dur=n=>{const s=n<0?'-':'';n=Math.abs(Math.round(n));return s+Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
 const sdur=n=>n===null?'—':'<bdi dir="ltr">'+(n>0?'+':'')+dur(n)+'</bdi>';
 const nowHM=()=>{const n=new Date();return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')};
@@ -47,8 +57,10 @@ function attSchedOf(u){
   const def=attDefFor(u),r=attendance.find(x=>x.id===attSchedKey(u));
   const d=(r&&r.days)||{},days={};
   WK.forEach(k=>{const v=d[k]||d[String(k)];days[k]=v?{h:+v.h||0,off:!!v.off}:(def.days[k]||{h:0,off:true})});
-  return{std:(r&&+r.std)||def.std,days,
+  const sum=WK.reduce((t,k)=>t+((days[k]&&!days[k].off)?(+days[k].h||0):0),0);
+  return{std:sum,days,
     startDay:(r&&+r.startDay)||def.startDay,
+    ot:(r&&r.ot!=null)?!!r.ot:!!def.ot,
     permMax:(r&&r.permMax!=null&&r.permMax!=='')?+r.permMax:def.permMax,
     permMin:(r&&r.permMin!=null&&r.permMin!=='')?+r.permMin:def.permMin,
     set:!!r};
@@ -76,8 +88,12 @@ function attCalc(d,r,u){
   const a=r?hm(r.in):null,b=r?hm(r.out):null;
   const req=type==='work'&&!off?Math.max(0,attDayMin(sched,dow)-sched.permMin*perm):0;
   const exp=type==='work'&&a!==null&&!off?a+req:null;
-  let worked=null;
-  if(type==='work'&&a!==null&&b!==null){worked=b-a;if(worked<=0)worked+=1440}
+  let worked=null,nextDay=false;
+  if(type==='work'&&a!==null&&b!==null){
+    worked=b-a;
+    if(worked<0){worked+=1440;nextDay=true}
+    else if(req>=720&&worked<req/2){worked+=1440;nextDay=true}/* وردية طويلة: الانصراف بعد نص الليل */
+  }
   const today=ymd(new Date());
   let st;
   if(type==='leave')st='إجازة';
@@ -86,7 +102,7 @@ function attCalc(d,r,u){
   else if(a!==null)st=d===today?'جاري':'انصراف ناقص';
   else if(off)st='إجازة أسبوعية';
   else st=d===today?'لم يُسجَّل بعد':'غير مسجّل';
-  return{d,dow,off,type,perm,a,b,req,exp,worked,st,diff:worked!==null&&req?worked-req:null};
+  return{d,dow,off,type,perm,a,b,req,exp,worked,nextDay,st,diff:worked!==null&&req?worked-req:null};
 }
 
 /* ---------- الأسبوع (السبت → الجمعة) ---------- */
@@ -98,8 +114,8 @@ function attWeek(s0,u){
   const rows=days.map(d=>({...attCalc(d,attRecOf(u,d),u),future:d>today}));
   const done=rows.filter(x=>x.worked!==null);
   const worked=done.reduce((s,x)=>s+x.worked,0);
-  const std=sched.std*60,ot=Math.max(0,worked-std);
-  return{s0,s1:days[6],rows,worked,std,ot,left:Math.max(0,std-worked),done:done.length};
+  const std=sched.std*60,extra=Math.max(0,worked-std),ot=sched.ot?extra:0;
+  return{s0,s1:days[6],rows,worked,std,extra,ot,canOt:!!sched.ot,left:Math.max(0,std-worked),done:done.length};
 }
 function attWeeks(n,u){
   const out=[],cur=attWeekStart(ymd(new Date()));
@@ -117,7 +133,8 @@ function attMonth(m,u){
   const done=days.filter(x=>x.worked!==null);
   const worked=done.reduce((s,x)=>s+x.worked,0),req=done.reduce((s,x)=>s+x.req,0);
   const permUsed=attRecs(u).filter(x=>attPer(attDateOf(x),u)===m&&(x.type||'work')==='work').reduce((s,x)=>s+(+x.perm||0),0);
-  return{days,done:done.length,worked,req,net:worked-req,permUsed,
+  const ot=!!attSchedOf(u).ot,net=worked-req;
+  return{days,done:done.length,worked,req,net,netShown:ot?net:Math.min(0,net),canOt:ot,permUsed,
     missing:days.filter(x=>x.st==='غير مسجّل').length,incomplete:days.filter(x=>x.st==='انصراف ناقص').length};
 }
 
@@ -166,11 +183,12 @@ async function attSchedSave(){
     const h=+(document.getElementById('sch_h_'+k)||{}).value||0;
     days[k]=off?{h:0,off:true}:{h:Math.max(0,Math.min(24,h)),off:false};
   }
-  const std=+(document.getElementById('sch_std')||{}).value||48;
+  const std=WK.reduce((t,k)=>t+(days[k].off?0:(+days[k].h||0)),0);
   const sd=Math.max(1,Math.min(28,+(document.getElementById('sch_sd')||{}).value||1));
   const pmax=Math.max(0,Math.min(10,+(document.getElementById('sch_pmax')||{}).value||0));
   const pmin=Math.round(Math.max(0,Math.min(8,+(document.getElementById('sch_pmin')||{}).value||2))*60);
-  const o={kind:'sched',user:u,std:Math.max(0,Math.min(168,std)),startDay:sd,permMax:pmax,permMin:pmin,days,by:myEmail(),at:new Date().toISOString()};
+  const ot=!!(document.getElementById('sch_ot')||{}).checked;
+  const o={kind:'sched',user:u,ot,std:Math.max(0,Math.min(168,std)),startDay:sd,permMax:pmax,permMin:pmin,days,by:myEmail(),at:new Date().toISOString()};
   const id=attSchedKey(u),i=attendance.findIndex(x=>x.id===id),rec={id,...o};
   if(i>=0)attendance[i]=rec;else attendance.push(rec);
   await db.collection('attendance').doc(id).set(o);
@@ -269,8 +287,8 @@ function attTodayCard(){
   let body;
   if(!ed)body=`<div class="msg">${c.worked!==null?'حضور '+t12(r.in)+' · انصراف '+t12(r.out)+' · المدة <bdi dir="ltr">'+dur(c.worked)+'</bdi>':'مفيش تسجيل النهاردة'}</div>`;
   else if(c.type!=='work')body=`<div class="msg">النهاردة مسجّل «${c.st}».</div><div class="row" style="margin-top:8px">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
-  else if(c.a===null)body=`<div class="row">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
-  else if(c.b===null)body=`<div class="grid"><div class="k">حضرت الساعة<b>${t12(r.in)}</b></div><div class="k s-warn">الانصراف المتوقع<b>${c.exp!==null?t12n(c.exp):'—'}</b></div></div>
+  else if(c.a===null)body=(c.off?`<div class="msg s-warn">النهاردة إجازة أسبوعية عندك — لو اشتغلت سجّل عادي، والساعات بتتكتب في الأسبوع.</div>`:'')+`<div class="row">${tm}<button class="btn" onclick="attNow('in')">✅ تسجيل الحضور</button></div>`;
+  else if(c.b===null)body=`<div class="grid"><div class="k">حضرت الساعة<b>${t12(r.in)}</b></div><div class="k s-warn">الانصراف المتوقع<b>${attExpTxt(c.exp)}</b></div></div>
     ${c.exp!==null?`<div class="msg" style="margin:8px 0"><b id="att_left">${attLeftTxt(c)}</b></div>`:''}
     <div class="row">${tm}<button class="btn" onclick="attNow('out')">🚪 تسجيل الانصراف</button></div>`;
   else body=`<div class="grid"><div class="k">الحضور<b>${t12(r.in)}</b></div><div class="k">الانصراف<b>${t12(r.out)}</b></div><div class="k">المدة الفعلية<b dir="ltr">${dur(c.worked)}</b></div><div class="k ${c.diff>=0?'s-ok':'s-bad'}">الفرق عن المطلوب<b>${sdur(c.diff)}</b></div></div>
@@ -287,7 +305,7 @@ function attTodayCard(){
 function attDefTxt(u){
   const d=attDefFor(u),on=WK.filter(k=>{const v=d.days[k];return v&&!v.off&&+v.h}).map(k=>DAYS[k]+' '+d.days[k].h+' س');
   const off=WK.filter(k=>{const v=d.days[k];return !v||v.off||!+v.h}).map(k=>DAYS[k]);
-  return on.join(' · ')+(off.length?' · إجازة: '+off.join(' و'):'')+' · الشهر من '+d.startDay+' · '+d.permMax+' إذن × '+(d.permMin/60)+' ساعة';
+  return on.join(' · ')+(off.length?' · إجازة: '+off.join(' و'):'')+(d.ot?'':' · بدون أوفرتايم')+' · الشهر من '+d.startDay+' · '+d.permMax+' إذن × '+(d.permMin/60)+' ساعة';
 }
 function attSchedCard(){
   if(attCur()===LEG)return '';
@@ -299,10 +317,12 @@ function attSchedCard(){
   return `<div class="card"><b>جدول العمل الأسبوعي</b>
   <div class="msg">الجدول ده بيحدد الأيام اللي بتشتغل فيها وعدد ساعات كل يوم. أي يوم مش عليه ساعات = إجازة.</div>
   <div style="margin-top:6px">${rows}</div>
-  <div class="sch" style="grid-template-columns:1fr 1fr"><label>القياسي الأسبوعي (ساعة)<input type="number" id="sch_std" min="0" max="168" step="1" value="${s.std}" ${ed?'':'disabled'}></label>
+  <div class="sch" style="grid-template-columns:1fr 1fr"><label>القياسي الأسبوعي (محسوب من الجدول)<input type="number" id="sch_std" value="${attWeekSum(s)}" disabled></label>
     <label>الشهر يبدأ يوم<input type="number" id="sch_sd" min="1" max="28" step="1" value="${s.startDay}" ${ed?'':'disabled'}></label></div>
-  <div class="sch" style="grid-template-columns:1fr 1fr"><label>عدد الأذونات في الشهر<input type="number" id="sch_pmax" min="0" max="10" step="1" value="${s.permMax}" ${ed?'':'disabled'}></label>
-    <label>ساعات الإذن الواحد<input type="number" id="sch_pmin" min="0" max="8" step="0.5" value="${s.permMin/60}" ${ed?'':'disabled'}></label></div>
+  <div class="sch" style="grid-template-columns:1fr 1fr"><label class="ck">يستحق أوفرتايم<input type="checkbox" id="sch_ot" ${s.ot?'checked':''} ${ed?'':'disabled'}></label>
+    <label>عدد الأذونات في الشهر<input type="number" id="sch_pmax" min="0" max="10" step="1" value="${s.permMax}" ${ed?'':'disabled'}></label></div>
+  <div class="sch" style="grid-template-columns:1fr 1fr"><label>ساعات الإذن الواحد<input type="number" id="sch_pmin" min="0" max="8" step="0.5" value="${s.permMin/60}" ${ed?'':'disabled'}></label><div></div></div>
+  <div class="msg" style="margin-top:6px">القياسي الأسبوعي = مجموع ساعات أيامك في الجدول (<b>${attWeekSum(s)} ساعة</b>) — ${s.ot?'أي ساعة فوقه في الأسبوع تتحسب إضافي، ومفيش خصم.':'الساعات اللي فوقه بتظهر كزيادة بس، ومفيش أوفرتايم على حسابك.'}</div>
   <div class="row" style="margin-top:8px">${ed?`<button class="btn" onclick="attSchedSave()">حفظ الإعدادات والجدول</button>`:''}</div>
   <div class="msg">${s.set?'الإعدادات محفوظة'+(attSchedName(u)?' — آخر تعديل: '+esc(attSchedName(u)):''):'لسه على الافتراضي: '+attDefTxt(u)}</div>
   </div>`;
@@ -314,10 +334,10 @@ function attWeekCard(){
   const rows=attWeeks(6).map(x=>{
     const cur=x.s0===w.s0;
     return `<div class="wkr${cur?' cur':''}"><div><b>${dFmt(x.s0)} → ${dFmt(x.s1)}</b>${cur?' <span class="msg">(الحالي)</span>':''}</div>
-    <div class="msg">ساعات العمل <bdi dir="ltr">${dur(x.worked)}</bdi> · القياسي <bdi dir="ltr">${dur(x.std)}</bdi> · الأوفرتايم <b class="${x.ot>0?'s-warn':''}"><bdi dir="ltr">${dur(x.ot)}</bdi></b></div></div>`}).join('');
-  return `<div class="card" id="att_week"><b>أوفرتايم الأسبوع (السبت → الجمعة)</b>
-  <div class="grid" style="margin-top:6px">${k('ساعات الأسبوع','<bdi dir="ltr">'+dur(w.worked)+'</bdi>')}${k('القياسي الأسبوعي','<bdi dir="ltr">'+dur(w.std)+'</bdi>')}${k('الأوفرتايم','<bdi dir="ltr">'+dur(w.ot)+'</bdi>',w.ot>0?'s-warn':'')}${k('المتبقي على القياسي','<bdi dir="ltr">'+dur(w.left)+'</bdi>')}</div>
-  <div class="msg" style="margin-top:6px">الأسبوع من ${dFmt(w.s0)} لـ ${dFmt(w.s1)} — الأوفرتايم = كل ساعة فوق القياسي (${w.std/60} ساعة) في نفس الأسبوع. مفيش خصم أو جزاء.</div>
+    <div class="msg">ساعات العمل <bdi dir="ltr">${dur(x.worked)}</bdi> · القياسي <bdi dir="ltr">${dur(x.std)}</bdi>${x.canOt?` · الأوفرتايم <b class="${x.ot>0?'s-warn':''}"><bdi dir="ltr">${dur(x.ot)}</bdi></b>`:''}</div></div>`}).join('');
+  return `<div class="card" id="att_week"><b>${w.canOt?'أوفرتايم الأسبوع':'ساعات الأسبوع'} (السبت → الجمعة)</b>
+  <div class="grid" style="margin-top:6px">${k('ساعات الأسبوع','<bdi dir="ltr">'+dur(w.worked)+'</bdi>')}${k('القياسي الأسبوعي','<bdi dir="ltr">'+dur(w.std)+'</bdi>')}${w.canOt?k('الأوفرتايم','<bdi dir="ltr">'+dur(w.ot)+'</bdi>',w.ot>0?'s-warn':''):''}${k('المتبقي على القياسي','<bdi dir="ltr">'+dur(w.left)+'</bdi>')}</div>
+  <div class="msg" style="margin-top:6px">الأسبوع من ${dFmt(w.s0)} لـ ${dFmt(w.s1)} — القياسي (${w.std/60} ساعة) مجموع ساعات جدولك${w.canOt?`، والأوفرتايم = كل ساعة فوقه في نفس الأسبوع`:`، ومفيش أوفرتايم على حسابك — الساعات الزيادة مش بتتحسب ولا بتتجمع`}. مفيش خصم أو جزاء.</div>
   <div style="margin-top:6px">${rows}</div></div>`;
 }
 
@@ -366,6 +386,24 @@ function attBulkCard(){
   </div></div>`;
 }
 
+function attTeamCard(){
+  if(!isAdm()||attCur()===LEG)return '';
+  const me=myEmail(),M0=attMFor(),[Y,M]=M0.split('-').map(Number);
+  const list=[...new Set([me,...((typeof usersList!=='undefined'&&usersList?usersList:[]).map(x=>String(x.email||x.id||'').toLowerCase()))])].filter(Boolean);
+  if(list.length<2)return '';
+  const rows=list.map(x=>{
+    const sc=attSchedOf(x),mo=attMonth(M0,x),cur=x===attCur();
+    return `<tr${cur?' style="background:#eef3f9"':''}><td class="l">${esc(x)}${x===me?' <span class="msg">(أنا)</span>':''}</td>
+    <td class="l"><span class="msg">${esc(attRulesTxt(x))}</span></td>
+    <td>${mo.done}</td><td><bdi dir="ltr">${dur(mo.worked)}</bdi></td><td><bdi dir="ltr">${dur(mo.req)}</bdi></td>
+    <td class="${mo.done?((mo.canOt?mo.net>=0:mo.netShown>=0)?'s-ok':'s-bad'):''}">${mo.done?sdur(mo.canOt?mo.net:mo.netShown):'—'}</td>
+    <td>${mo.permUsed} من ${sc.permMax}</td>
+    <td style="white-space:nowrap;min-width:84px"><button class="btn sm alt" style="white-space:nowrap" onclick="attUserSel('${esc(x)}')">افتح شاشته</button></td></tr>`}).join('');
+  const [rs0,re0]=attRange(M0,attCur());
+  return `<div class="card wrap"><b>شاشات المستخدمين — ${MONTHS[+rs0.slice(5,7)-1]} ${rs0.slice(0,4)}</b>
+  <div class="msg">الفترة من ${dFmt(rs0)} إلى ${dFmt(re0)} · كل مستخدم له شاشته وجدوله وسجله لوحده: القياسي الأسبوعي والأوفرتايم بيتحسبوا من جدول كل واحد فيه، والأذونات بقواعده هو. دوس «افتح شاشته» تشوف سجله كامل.</div>
+  <table style="margin-top:6px"><tr><th>المستخدم</th><th>قواعده</th><th>أيام مكتملة</th><th>ساعات</th><th>مطلوب</th><th>الرصيد</th><th>أذونات</th><th></th></tr>${rows}</table></div>`;
+}
 function vAtt(){
   const u=attCur(),M0=attMFor(),mo=attMonth(M0,u),[Y,M]=M0.split('-').map(Number),[rs,re]=attRange(M0,u),sc=attSchedOf(u);
   const k=(l,v,c='')=>`<div class="k ${c}">${l}<b>${v}</b></div>`;
@@ -378,15 +416,17 @@ function vAtt(){
     <td><input type="time" value="${r.in||''}" ${dis} onchange="attSet('${x.d}','in',this.value)"></td>
     <td><input type="time" value="${r.out||''}" ${dis} onchange="attSet('${x.d}','out',this.value)"></td>
     <td><select ${dis} onchange="attSet('${x.d}','perm',this.value)">${[0,1,2].map(i=>`<option value="${i}" ${x.perm===i?'selected':''}>${i||'—'}</option>`).join('')}</select></td>
-    <td>${x.req?dur(x.req):'—'}</td><td>${x.exp!==null?t12n(x.exp):'—'}</td><td>${x.worked!==null?'<bdi dir="ltr">'+dur(x.worked)+'</bdi>':'—'}</td><td>${sdur(x.diff)}</td>
+    <td>${x.req?dur(x.req):'—'}</td><td>${attExpTxt(x.exp)}</td><td>${x.worked!==null?'<bdi dir="ltr">'+dur(x.worked)+'</bdi>':'—'}</td><td>${sdur(x.diff)}</td>
     <td class="${cls}">${x.st}</td>
     <td class="l"><input value="${esc(r.note||'')}" ${ed?'':'disabled'} onchange="attSet('${x.d}','note',this.value)"></td>
     <td>${ed&&attendance.some(z=>z.id===attId(u,x.d))?`<button class="btn sm alt" onclick="attDel('${x.d}')">✕</button>`:''}</td></tr>`}).join('');
   const heads=['التاريخ','اليوم','النوع','الحضور','الانصراف','عدد الأذونات','المطلوب','الانصراف المتوقع','المدة الفعلية','الفرق','الحالة','ملاحظات','مسح'];
-  return `<div class="card"><b>الحضور والانصراف</b><div class="msg">كل مستخدم له سجله هو — مش بتشوف غير سجلك انت.</div>${attUserBar()}</div>`
+  return `<div class="card"><b>الحضور والانصراف</b><div class="msg">كل مستخدم له شاشته وجدوله وسجله هو — مش بتشوف غير سجلك انت${isAdm()?' (والمستخدمين من «شاشات المستخدمين» تحت)':''}.</div>${attUserBar()}
+  ${u===LEG?'':`<div class="msg" style="margin-top:6px"><b>قواعد ${esc(u)}:</b> ${esc(attRulesTxt(u))}</div>`}</div>`
   +attLegacyCard()+attTodayCard()+attSchedCard()+attWeekCard()+attBulkCard()
-  +`<div class="card" id="att_month"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[M-1]} ${Y}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
-  <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+sc.permMax,mo.permUsed>=sc.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
+  +attTeamCard()
+  +`<div class="card" id="att_month"><div class="row"><button class="btn alt" onclick="attGo(-1)">◀ الشهر اللي قبله</button><b style="align-self:center;text-align:center;flex:1 1 120px">${MONTHS[+rs.slice(5,7)-1]} ${rs.slice(0,4)}<br><span class="msg">من ${dFmt(rs)} إلى ${dFmt(re)}</span></b><button class="btn alt" onclick="attGo(1)">الشهر اللي بعده ▶</button><button class="btn alt" onclick="attExport()">تحميل Excel</button></div></div>
+  <div class="card"><div class="grid">${k('أيام مكتملة',mo.done)}${k('ساعات العمل الفعلية','<bdi dir="ltr">'+dur(mo.worked)+'</bdi>')}${k('الساعات المطلوبة','<bdi dir="ltr">'+dur(mo.req)+'</bdi>')}${mo.canOt?k('الرصيد (زيادة / نقص)',sdur(mo.net),mo.done?(mo.net>=0?'s-ok':'s-bad'):''):k('النقص',sdur(mo.netShown),mo.done&&mo.netShown<0?'s-bad':'')}${k('الأذونات المستخدمة',mo.permUsed+' من '+sc.permMax,mo.permUsed>=sc.permMax?'s-warn':'')}${k('أيام غير مسجّلة',mo.missing+mo.incomplete,mo.missing+mo.incomplete?'s-bad':'')}</div>
   </div>
   <div class="card wrap"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows||'<tr><td colspan="13">لا توجد أيام في هذه الفترة لحد دلوقتي</td></tr>'}</table></div>`;
 }
