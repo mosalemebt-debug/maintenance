@@ -1,0 +1,19 @@
+{
+ "name": "خطة ٢٤ أسبوع على دبلومة التوزيع الكهربي",
+ "short_name": "الخطة",
+ "description": "خطة ٢٤ أسبوع على دبلومة التوزيع الكهربي، بقايمة عليها علامات وبتعيد ترتيب الباقي لوحدها.",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "dir": "rtl",
+ "lang": "ar",
+ "background_color": "#fdfcfb",
+ "theme_color": "#fdfcfb",
+ "icons": [
+  { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+  { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}
