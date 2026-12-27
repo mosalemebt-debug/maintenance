@@ -871,7 +871,7 @@ function vPMCoverage(){
 /* ================= استيراد واستخراج ================= */
 async function pmSeed(){
   if(!confirm('هيتم إنشاء المهام الوقائية من بنود خطة المرافق (3.2.8) بس، ووسم كل مهمة ببندها. المهام الموجودة مش هتتكرر. تكمل؟'))return;
-  let add=0,link=0,cf=0,upd=0;
+  let add=0,link=0,cf=0,upd=0,fix=0;
   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
   for(const it of PLAN_ITEMS){
     if(tasks.some(t=>t.planItem===it.k))continue;
@@ -898,6 +898,13 @@ async function pmSeed(){
     if(JSON.stringify(t.vals||[])===JSON.stringify(want))continue;
     await db.collection('tasks').doc(t.id).update({vals:want});t.vals=want;upd++;
   }
+  /* تصحيح معيار بنود الطلمبات: رقم ضغط الحريق القديم اللي كان في المعيار مش في خطة المرافق (الخطة بتقول 12 بار) — بيتشال من المهام الموجودة */
+  for(const t of tasks){
+    const sv=String(t.std||'');
+    if(!/6\s*[–-]\s*8/.test(sv))continue;
+    const ns=sv.replace(/ضغط الحريق\s*6\s*[–-]\s*8\s*بار\s*·?\s*/,'').replace(/^\s*·\s*/,'').trim();
+    await db.collection('tasks').doc(t.id).update({std:ns});t.std=ns;fix++;
+  }
   for(const d of PM_DECISIONS){
     const ex=tasks.find(t=>t.planItem===d.k);
     if(ex){
@@ -905,7 +912,7 @@ async function pmSeed(){
       ex.status='موقوف';ex.active=false;ex.freq=d.freq;ex.note=d.decision;cf++;
     }
   }
-  toast('تمت إضافة '+add+' مهمة'+(upd?'، وشيل نقاط القراءة من '+upd+' بند':'')+(link?'، وربط '+link+' بند قديم':'')+'، وتطبيق '+cf+' قرار');
+  toast('تمت إضافة '+add+' مهمة'+(upd?'، وشيل نقاط القراءة من '+upd+' بند':'')+(fix?'، وصحّح معيار '+fix+' بند':'')+(link?'، وربط '+link+' بند قديم':'')+'، وتطبيق '+cf+' قرار');
   pmTab='cover';render();
 }
 function pmExport(){
