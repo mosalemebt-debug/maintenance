@@ -556,8 +556,6 @@ function pmYearForms(){
   return F.filter(f=>{
     if(f.group==='خطة'||f.group==='متابعة'||f.layout==='matrix')return false;
     const ts=pmFormTasks(f);
-    /* الثلاجات: نموذج العميل المعتمد بيطلع حتى قبل ما بنوده تتستورد (ورقة فاضية) */
-    if(!ts.length)return f.fam==='تلاجات';
     const g=String(f.group||'').replace(/^ال/,'');
     const ok=t=>{
       const fr=String(t.freq||'');
