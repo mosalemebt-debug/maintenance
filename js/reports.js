@@ -71,6 +71,73 @@ function repStory(from,to,type,d){
     +'<button class="btn sm alt" onclick="repReset(\''+key+'\')">إعادة كتابته من بيانات البرنامج</button></div>'
     +'<div class="nar" id="narx" contenteditable="true" oninput="repSave(\''+key+'\')">'+(saved||gen)+'</div>';
 }
+/* ---------- تصدير إكسل من التقرير ---------- */
+const repIn=v=>{const x=iso(v);return typeof x==='string'&&x?x:''};
+function repSafeName(n,i){const x=String(n||('PM-'+(i+1))).replace(/[\\\/\?\*\[\]:]/g,'-').trim().slice(0,31);return x||('PM-'+(i+1))}
+/* (١) الصيانة العلاجية اللي تمت في الفترة */
+function repExcelCorrective(from,to){
+  if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
+  const done=notices.filter(n=>n.status==='تم الإصلاح'&&repIn(n.fixdate)&&repIn(n.fixdate)>=from&&repIn(n.fixdate)<=to)
+    .sort((a,b)=>String(repIn(a.fixdate)).localeCompare(String(repIn(b.fixdate)))||String(a.ref).localeCompare(String(b.ref)));
+  const head=['م','المرجع','تاريخ الإخطار','القسم','المكان','الأصل','وصف العطل','الإجراء المتخذ','السبب الجذري','منع التكرار','الفني المنفّذ','التخصص','تاريخ الإصلاح','زمن الإصلاح (يوم)','زمن التوقف (ساعة)','أمر العمل','اعتماد القسم','تاريخ الاعتماد','قطع الغيار','ملاحظات'];
+  const rows=done.map((n,i)=>{
+    const parts=purchases.filter(p=>p.ref===n.ref).map(p=>p.item+(p.qty?' × '+p.qty:'')).join('، ');
+    const a=repIn(n.date),b=repIn(n.fixdate);
+    const dd=(a&&b)?Math.max(0,Math.round((new Date(b)-new Date(a))/864e5)):'';
+    return [i+1,n.ref||'',toD(n.date),n.dept||'',nLoc(n)||'',n.asset||'',n.details||'',n.action||'',n.cause||'',n.prevent||'',
+      n.tech||n.rep||'',tradeOf(n)||'',n.fixdate?toD(n.fixdate):'',dd,downtimeOf(n)?+downtimeOf(n):'',n.woNo||'',n.deptApprove||'',n.deptApproveDate?toD(n.deptApproveDate):'',parts,n.notes||''];
+  });
+  const ws=XLSX.utils.aoa_to_sheet([['الصيانة العلاجية المنفذة – مستشفى الابتسامة'],[],['الفترة: من '+dFmt(from)+' إلى '+dFmt(to)+' — العدد: '+done.length],[],head,...rows],{cellDates:true});
+  ws['!cols']=[5,11,12,22,24,12,40,32,28,28,16,14,12,10,12,12,14,12,26,26].map(w=>({wch:w}));
+  ws['!views']=[{RTL:true}];
+  const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
+  XLSX.utils.book_append_sheet(wb,ws,'العلاجية المنفذة');
+  /* ملخص بالمكان والتخصص */
+  const bt={},bp={};
+  done.forEach(n=>{const t=tradeOf(n)||'غير محدد';bt[t]=(bt[t]||0)+1;const p=n.dept||'—';bp[p]=(bp[p]||0)+1});
+  const dds=rows.map(r=>r[13]).filter(x=>typeof x==='number');
+  const sm=[['ملخص الصيانة العلاجية'],[],['الفترة',dFmt(from)+' → '+dFmt(to)],['عدد الإخطارات المنفذة',done.length],
+    ['متوسط زمن الإصلاح (يوم)',dds.length?(dds.reduce((a,b)=>a+b,0)/dds.length).toFixed(1):'—'],
+    ['ضمن المهلة',done.filter(n=>slaInfo(n).txt==='ضمن المهلة').length],
+    ['أوامر عمل مسجلة',done.filter(n=>n.woNo).length],
+    ['معتمدة من القسم',done.filter(n=>n.deptApprove==='معتمد').length],[],['حسب التخصص','العدد'],...Object.entries(bt).sort((a,b)=>b[1]-a[1]),[ ],['حسب القسم/المكان','العدد'],...Object.entries(bp).sort((a,b)=>b[1]-a[1])];
+  const ws2=XLSX.utils.aoa_to_sheet(sm,{cellDates:true});ws2['!cols']=[{wch:34},{wch:16}];ws2['!views']=[{RTL:true}];
+  XLSX.utils.book_append_sheet(wb,ws2,'ملخص');
+  dl('الصيانة_العلاجية_'+from+'_'+to+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx',cellDates:true}));
+}
+/* (٢) الصيانة الوقائية — كلها في شيت واحد + شيت ملخص */
+function repExcelPreventive(from,to){
+  if(typeof XLSX==='undefined'){alert('مكتبة الإكسل غير محملة – تأكد من الإنترنت وجرّب تاني');return}
+  if(!tasks.length){alert('مفيش مهام وقائية مسجّلة');return}
+  const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
+  const list=tasks.slice().sort((a,b)=>String(a.code||'').localeCompare(String(b.code||'')));
+  const head=['الكود','النظام','الأصل','المهمة','التكرار','المعيار','الفني المسؤول','تاريخ الاستحقاق','تاريخ التنفيذ','المنفّذ','النتيجة','القيم المقاسة','ملاحظات','حالة البند'];
+  const rows=[];const sm=[['الصيانة الوقائية – ملخص الفترة'],[],['الفترة',dFmt(from)+' → '+dFmt(to)],[],['الكود','النظام','المهمة','التكرار','الفني','عدد التنفيذات','آخر تنفيذ','آخر نتيجة','حالة البند']];
+  let tot=0;
+  list.forEach(t=>{
+    const info=pmInfo(t),tech=pmTechFor(t,info.due)||t.executor||'';
+    const st=(t.active===false||t.status==='موقوف')?'موقوف':(t.status==='تعارض'?'تعارض':'نشط');
+    const runs=taskRuns.filter(r=>r.taskId===t.id&&repIn(r.doneAt)&&repIn(r.doneAt)>=from&&repIn(r.doneAt)<=to)
+      .sort((a,b)=>String(a.doneAt).localeCompare(String(b.doneAt)));
+    tot+=runs.length;
+    const base=[t.code||'',t.system||'',t.assetCode||'',t.task||'',(t.freq||'')+(t.everyN&&t.everyN>1?' كل '+t.everyN:''),t.std||'',tech];
+    if(!runs.length)rows.push([...base,'','','','','لا يوجد تنفيذ في الفترة',st]);
+    runs.forEach(r=>rows.push([...base,
+      r.due?dFmt(iso(r.due)):'',r.doneAt?dFmt(iso(r.doneAt)):'',r.by||'',r.result||'',
+      Object.entries(r.values||{}).map(([k,v])=>k+': '+v).join(' · '),
+      (r.note||'')+(r.man?' (تاريخ معدّل يدويًا)':'')+(r.bf?' (دفعة ملء)':''),st]));
+    sm.push([t.code||'',t.system||'',t.task||'',(t.freq||'')+(t.everyN&&t.everyN>1?' كل '+t.everyN:''),tech,
+      runs.length,runs.length?dFmt(iso(runs[runs.length-1].doneAt)):'',runs.length?(runs[runs.length-1].result||''):'',st]);
+  });
+  const ws=XLSX.utils.aoa_to_sheet([['الصيانة الوقائية – مستشفى الابتسامة'],[],['الفترة: من '+dFmt(from)+' إلى '+dFmt(to)+' — عدد البنود: '+list.length+' — عدد التنفيذات: '+tot],[],head,...rows],{cellDates:true});
+  ws['!cols']=[13,20,12,38,12,18,16,13,13,16,11,44,34,10].map(w=>({wch:w}));
+  ws['!views']=[{RTL:true}];
+  XLSX.utils.book_append_sheet(wb,ws,'الصيانة الوقائية');
+  sm.splice(3,0,['إجمالي التنفيذات في الفترة',tot],['عدد بنود الصيانة الوقائية',list.length]);
+  const w0=XLSX.utils.aoa_to_sheet(sm,{cellDates:true});w0['!cols']=[{wch:14},{wch:20},{wch:40},{wch:12},{wch:18},{wch:12},{wch:12},{wch:10},{wch:9}];w0['!views']=[{RTL:true}];
+  XLSX.utils.book_append_sheet(wb,w0,'ملخص الوقائية');
+  dl('الصيانة_الوقائية_'+from+'_'+to+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx',cellDates:true}));
+}
 function vReports(){
   const custom=repType==='c',opts=custom?[]:(repType==='w'?weekOptions():monthOptions());
   let h=`<div class="card"><div class="row"><button class="btn ${repType==='w'?'':'alt'}" onclick="repType='w';repSel='';render()">تقرير أسبوعي (السبت – الجمعة)</button><button class="btn ${repType==='m'?'':'alt'}" onclick="repType='m';repSel='';render()">تقرير شهري (حتى آخر خميس)</button><button class="btn ${repType==='c'?'':'alt'}" onclick="repType='c';render()">فترة مخصصة (من – إلى)</button></div>`;
@@ -78,7 +145,7 @@ function vReports(){
   let cur;
   if(custom){const t=ymd(new Date());let f=repFrom||(t.slice(0,8)+'01'),e=repTo||t;if(f>e){const x=f;f=e;e=x;repFrom=f;repTo=e}cur={v:'c',from:f,to:e}}
   else cur=opts.find(x=>x.v===repSel)||opts[0];
-  h+=`<div class="row" style="margin-top:8px">${custom?`<label>من تاريخ<input type="date" value="${cur.from}" onchange="repFrom=this.value;render()"></label><label>إلى تاريخ<input type="date" value="${cur.to}" onchange="repTo=this.value;render()"></label><button class="btn sm alt" onclick="repPreset('7')">آخر 7 أيام</button><button class="btn sm alt" onclick="repPreset('30')">آخر 30 يوم</button><button class="btn sm alt" onclick="repPreset('mc')">هذا الشهر</button><button class="btn sm alt" onclick="repPreset('mp')">الشهر الماضي</button>`:`<label>الفترة<select onchange="repSel=this.value;render()">${opts.map(o=>`<option value="${o.v}" ${o.v===cur.v?'selected':''}>${dFmt(o.from)} → ${dFmt(o.to)}${o.to>ymd(new Date())?' (جارية)':''}</option>`).join('')}</select></label>`}<button class="btn" onclick="pdf('تقرير_'+repLbl()+'_'+'${cur.from}_${cur.to}')">تصدير PDF</button><button class="btn alt" onclick="wordExp('تقرير_'+repLbl()+'_'+'${cur.from}_${cur.to}')">تصدير Word</button></div></div>`;
+  h+=`<div class="row" style="margin-top:8px">${custom?`<label>من تاريخ<input type="date" value="${cur.from}" onchange="repFrom=this.value;render()"></label><label>إلى تاريخ<input type="date" value="${cur.to}" onchange="repTo=this.value;render()"></label><button class="btn sm alt" onclick="repPreset('7')">آخر 7 أيام</button><button class="btn sm alt" onclick="repPreset('30')">آخر 30 يوم</button><button class="btn sm alt" onclick="repPreset('mc')">هذا الشهر</button><button class="btn sm alt" onclick="repPreset('mp')">الشهر الماضي</button>`:`<label>الفترة<select onchange="repSel=this.value;render()">${opts.map(o=>`<option value="${o.v}" ${o.v===cur.v?'selected':''}>${dFmt(o.from)} → ${dFmt(o.to)}${o.to>ymd(new Date())?' (جارية)':''}</option>`).join('')}</select></label>`}<button class="btn" onclick="pdf('تقرير_'+repLbl()+'_'+'${cur.from}_${cur.to}')">تصدير PDF</button><button class="btn alt" onclick="wordExp('تقرير_'+repLbl()+'_'+'${cur.from}_${cur.to}')">تصدير Word</button><button class="btn alt" onclick="repExcelCorrective('${cur.from}','${cur.to}')">إكسل — العلاجية المنفذة</button><button class="btn alt" onclick="repExcelPreventive('${cur.from}','${cur.to}')">إكسل — الوقائية (شيت لكل صيانة)</button></div></div>`;
   const d=repData(cur.from,cur.to);
   const tbl=(hd,rows)=>`<table><tr>${hd.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((c,i)=>`<td${i===0?' class="l"':''}>${esc(c)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${hd.length}">لا يوجد</td></tr>`}</table>`;
   h+=`<div class="card" id="rep"><div style="text-align:center;margin-bottom:6px">${logoImg(46)}</div><h3>تقرير ${repType==='c'?'':repLbl()+' '}عن أعمال الصيانة – مستشفى الابتسامة</h3><div class="msg">الفترة: من ${dFmt(cur.from)} إلى ${dFmt(cur.to)}</div>
