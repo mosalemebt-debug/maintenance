@@ -224,11 +224,11 @@ async function pmRunSave(id,due){
 }
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
-const PM_BF_FROM='2026-01-01';
+const PM_BF_FROM=()=>String(new Date().getFullYear())+'-01-01';   /* بداية السنة الحالية — الملء بيبدأ منها دايماً */
 const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
 /* حالة شاشة الملء: الفترة + النطاق + النتيجة + المنفّذ */
-let pmBf={from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0,anchor:false};
-function pmBfDefaults(){if(!pmBf.from)pmBf.from=PM_BF_FROM;if(!pmBf.to)pmBf.to=pmToday()}
+let pmBf={from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0};
+function pmBfDefaults(){pmBf.from=PM_BF_FROM();if(!pmBf.to)pmBf.to=pmToday()}
 /* كل دفعات الملء المسجلة — الأحدث آخر القايمة */
 function pmBfBatches(){
   const s=(typeof settings!=='undefined'&&settings)?settings.pmBackfills:null;
@@ -352,14 +352,8 @@ function pmBfPlan(from,to){
   taskRuns.forEach(r=>{if(!r.taskId)return;const k=String(r.doneAt||r.due||'').slice(0,10);if(!k)return;(done[r.taskId]=done[r.taskId]||[]).push(k)});
   const out=[];
   pmBfScope().forEach(t=>{
-    const st=String(t.start||'').slice(0,10);
-    /* الأساس «من التاريخ اللي اختاره المستخدم»؛ ولو علّم «من أول استحقاق البند» بيبدأ من تاريخ بداية البند
-       وبيتخطى البند اللي لسه مبدأش قبل نهاية الفترة */
+    /* الملء بيبدأ دايماً من أول السنة (أو من تاريخ البداية المحدد) لكل بند */
     let d=f;
-    if(pmBf.anchor){
-      if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>g)return;
-      if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>f)d=st;
-    }
     const have=done[t.id]||[];
     let guard=0;
     while(d&&d<=g&&guard++<2000){
@@ -611,7 +605,7 @@ function pmBfRead(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:null};
   const f=g('bf_from');if(f!==null)pmBf.from=f;
   const t=g('bf_to');if(t!==null)pmBf.to=t;
-  const s=g('bf_scope');if(s)pmBf.scope=s;
+  pmBf.scope='all';
   const r=g('bf_res');if(r)pmBf.res=r;
   const h=g('bf_tech');if(h)pmBf.tech=h;
   const n=g('bf_name');if(n!==null)pmBf.techName=n;
@@ -623,10 +617,8 @@ function pmBfRedraw(){pmBfRead();const d=document.getElementById('mdb');if(d)d.r
 function pmBfQuick(k){
   pmBfRead();
   const t=pmToday(),x=new Date(t+'T12:00:00');
-  if(k==='year')pmBf.from=PM_BF_FROM;
-  else if(k==='q3'){const y=new Date(x);y.setMonth(y.getMonth()-3);pmBf.from=ymd(y)}
-  else if(k==='month')pmBf.from=t.slice(0,8)+'01';
-  pmBf.to=t;
+  if(k==='today')pmBf.to=t;
+  else if(k==='yearEnd')pmBf.to=String(new Date().getFullYear())+'-12-31';
   const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg();
 }
 function pmBfSysRows(){
@@ -647,12 +639,6 @@ function pmBfDlg(){
   const plan=pmBfPlan(),st=pmBfStats(plan);
   const okD=/^\d{4}-\d{2}-\d{2}$/.test(pmBf.from)&&/^\d{4}-\d{2}-\d{2}$/.test(pmBf.to)&&pmBf.from<=pmBf.to;
   const scope=pmBf.scope;
-  const scopeBox=scope==='sys'
-    ? `<div class="wrap" id="bf_list" style="max-height:190px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px"><table><tr><th>النظام</th><th>بنود</th><th>يتغطى</th></tr>${pmBfSysRows()}</table></div>`
-    : scope==='pick'
-    ? `<input id="bf_q" data-keep="1" value="${esc(pmBf.q)}" placeholder="بحث بالكود أو البند أو النظام" oninput="pmBf.q=this.value;clearTimeout(window._bft);window._bft=setTimeout(()=>{const s=document.getElementById('bf_list');pmBf.scroll=s?s.scrollTop:0;pmBfRedraw()},450)" style="margin-top:6px">
-       <div class="wrap" id="bf_list" style="max-height:230px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:4px"><table><tr><th>الكود</th><th>البند</th><th>النظام</th><th>الدورية</th><th>يتغطى</th></tr>${pmBfItemRows()}</table></div>`
-    : `<div class="msg" style="margin-top:6px">كل بنود الخطة النشطة (${pmBfTasks().length} بند) — البند الموقوف أو اللسه مبدأش قبل نهاية الفترة بيتخطى.</div>`;
   const prev=plan.slice(0,200).map(({t,d})=>`<tr><td dir="ltr" style="white-space:nowrap;font-size:12px">${esc(d)}</td><td style="font-size:12px;white-space:nowrap">${esc(t.code||'')}</td><td class="l" style="font-size:12px">${esc(t.task||'')}</td><td style="font-size:12px">${esc(t.system||'')}</td><td style="font-size:12px">${esc(pmBfBy(t,d)||'—')}</td><td style="font-size:12px">${esc(pmBf.res)}</td></tr>`).join('');
   const sysTbl=st.sys.map(x=>`<tr><td class="l">${esc(x.system)}</td><td>${x.items}</td><td><b>${x.n}</b></td><td dir="ltr" style="font-size:11px">${esc(x.first)} → ${esc(x.last)}</td></tr>`).join('');
   const techSel=pmBf.tech==='name'
@@ -660,27 +646,20 @@ function pmBfDlg(){
     : '';
   const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:14px';
   d.innerHTML=`<div class="card" style="max-width:940px;margin:10px auto">
-  <b>ملء الخطة كمنفّذة (بأثر رجعي)</b>
-  <div class="msg" style="margin:6px 0">اختار الفترة اللي عايز تسجلها، والبنود، والنتيجة، والمنفّذ. هيتم تسجيل تنفيذ لكل استحقاق جوه الفترة بدورية البند نفسه — والاستحقاق اللي عنده تنفيذ مسجل بالفعل في نفس الدورة بيتخطى.</div>
+  <b>ملء كل الخطط كمنفّذة (بأثر رجعي)</b>
+  <div class="msg" style="margin:6px 0">الملء بيبدأ من <b>١ يناير ${String(new Date().getFullYear())}</b> لحد التاريخ اللي تختاره، لكل بنود الخطة النشطة، وبتسجيل تنفيذ عند كل استحقاق بدورية البند نفسه. الاستحقاق اللي عنده تنفيذ مسجل بالفعل في نفس الدورة بيتخطى.</div>
 
   <div class="grid" style="margin-top:8px">
-    <label>من تاريخ<input id="bf_from" type="date" value="${esc(pmBf.from)}" onchange="pmBf.from=this.value;pmBfRedraw()"></label>
     <label>إلى تاريخ<input id="bf_to" type="date" value="${esc(pmBf.to)}" onchange="pmBf.to=this.value;pmBfRedraw()"></label>
-    <label style="align-self:end"><input type="checkbox" id="bf_anchor" ${pmBf.anchor?'checked':''} onchange="pmBf.anchor=this.checked;pmBfRedraw()"> ابدأ من أول استحقاق مسجل للبند</label>
+    <div class="k"><b>${esc(pmBf.from)}</b>البداية (أول السنة)</div>
   </div>
   <div class="row" style="margin-top:6px;gap:6px">
-    <button class="btn sm alt" onclick="pmBfQuick('year')">من أول السنة</button>
-    <button class="btn sm alt" onclick="pmBfQuick('q3')">آخر ٣ شهور</button>
-    <button class="btn sm alt" onclick="pmBfQuick('month')">الشهر ده</button>
+    <button class="btn sm alt" onclick="pmBfQuick('today')">لحد النهاردة</button>
+    <button class="btn sm alt" onclick="pmBfQuick('yearEnd')">لحد آخر السنة</button>
   </div>
-  ${okD?'':`<div class="s-bad" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">تاريخ البداية لازم يكون قبل تاريخ النهاية.</div>`}
+  ${okD?'':`<div class="s-bad" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">تاريخ النهاية لازم يكون بعد بداية السنة.</div>`}
 
   <div class="grid" style="margin-top:10px">
-    <label>النطاق<select id="bf_scope" onchange="pmBf.scope=this.value;pmBfRedraw()">
-      <option value="all" ${scope==='all'?'selected':''}>كل بنود الخطة النشطة</option>
-      <option value="sys" ${scope==='sys'?'selected':''}>أنظمة محددة</option>
-      <option value="pick" ${scope==='pick'?'selected':''}>بنود محددة</option>
-    </select></label>
     <label>النتيجة<select id="bf_res" onchange="pmBf.res=this.value;pmBfRedraw()">
       <option ${pmBf.res==='تم'?'selected':''}>تم</option>
       <option ${pmBf.res==='تم بملاحظة'?'selected':''}>تم بملاحظة</option>
@@ -692,7 +671,6 @@ function pmBfDlg(){
     </select></label>
     ${techSel}
   </div>
-  ${scopeBox}
   <label style="margin-top:10px">ملاحظة تتحط على كل تنفيذ (اختياري)<input style="width:100%" id="bf_note" data-keep="1" value="${esc(pmBf.note)}" onchange="pmBf.note=this.value"></label>
 
   <div class="grid" style="margin-top:10px">
@@ -713,7 +691,7 @@ function pmBfDlg(){
 
   <div class="s-warn" style="padding:8px;border-radius:8px;margin-top:10px;font-size:13px">كل تنفيذ هيترقّم في السجل بأنه <b>تسجيل بأثر رجعي — دفعة واحدة</b>، وقبل أي كتابة بتتنزل نسخة احتياطية كاملة، وتقدر تتراجع عن الدفعة كلها.</div>
   <div class="row" style="margin-top:10px;justify-content:flex-end;flex-wrap:wrap">
-    <button class="btn" ${st.count?'':'disabled'} onclick="pmBfRun()">${st.count?'تسجيل '+st.count+' تنفيذ':'مفيش حاجة تتسجل'}</button>
+    <button class="btn" ${st.count?'':'disabled'} onclick="pmBfRun()">${st.count?'ملء كل الخطط ('+st.count+' تنفيذ)':'مفيش حاجة تتسجل'}</button>
     <button class="btn alt" onclick="document.getElementById('mdb').remove()">إلغاء</button>
   </div></div>`;
   document.body.appendChild(d);
