@@ -4,6 +4,14 @@ const FREQ=['يومي','أسبوعي','شهري','ربع سنوي','نصف سن�
 const EXEC=['داخلي','شركة'];
 const PM_SRC=['خطة 3.2.8','خطة+تأكيد ميداني','إضافة يدوية'];
 const TSTAT=['نشط','موقوف','تعارض'];
+/* مهام نماذج الثلاجات المزروعة قبل كده (F01–F08): اتشالت من شاشة الصيانة الوقائية بقرار العميل.
+   سجلات تنفيذها (taskRuns) ما اتلمستش — بس المهمة نفسها مبقتش تظهر. */
+function pmFridgeSeedTask(t){
+  if(!t)return false;
+  const k=String(t.planItem||'').toUpperCase();
+  if(!/^F0[1-8]$/.test(k))return false;
+  return /ثلاج|تلاج/.test(String(t.system||''))||String(t.source||'')==='نموذج معتمد';
+}
 const pmFreqDays={'يومي':1,'أسبوعي':7,'شهري':30,'ربع سنوي':91,'نصف سنوي':182,'سنوي':365};
 /* الاستحقاق الجاي من تاريخ آخر تنفيذ (بالتقويم، مش بعدد أيام ثابت) */
 function pmNext(d,freq,everyN){

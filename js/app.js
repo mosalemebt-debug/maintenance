@@ -21,7 +21,7 @@ async function init(){
   sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon()});
   attSub();
   sub('stock',s=>{stock=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));renderSoon()});
-  sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
+  sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!(typeof pmFridgeSeedTask==='function'&&pmFridgeSeedTask(t))).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
   sub('taskRuns',s=>{taskRuns=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.doneAt||b.due||'').localeCompare(String(a.doneAt||a.due||'')));renderSoon()});
   sub('readings',s=>{readings=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('pmCells',s=>{pmCells=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
