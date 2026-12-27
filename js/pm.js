@@ -263,8 +263,28 @@ const PM_SYS_TRADE=[
   [/معلومات|نظم|شبكات/, 'معلومات']
 ];
 /* النطاقات اللي المستخدم بيختار منها في شاشة الفنيين */
-const PM_TRADE_OPTS=[['كل','كل النماذج'],['تكييف','التكييف والتبريد'],['كهرباء','الكهرباء والمولد'],['سباكة','السباكة والمياه'],['غازات','الغازات الطبية'],['مصاعد','المصاعد'],['مغاسل','المغاسل والمجففات'],['سنترال','السنترال'],['كاميرات','كاميرات المراقبة'],['حريق','طلمبات الحريق'],['معلومات','نظم المعلومات']];
-const pmTradeName=k=>{const h=PM_TRADE_OPTS.find(x=>x[0]===k);return h?h[1]:String(k||'')};
+/* أنظمة/تخصصات الفنيين: أسماء قابلة للتعديل والإضافة من تاب «الفنيون»، وبتتخزن في settings/pmTrades.list.
+   المفتاح k ثابت — عشان أسماء الفنيين المسجلة والتنفيذات القديمة ما تتأثرش بالاسم الجديد.
+   الأسماء الافتراضية مأخوذة من صياغة خطة المرافق نفسها. */
+const PM_TRADES_DEFAULT=[
+  {k:'تكييف', name:'التكيف', kw:'تكييف|تكيف|تبريد|ثلاج|تلاج'},
+  {k:'كهرباء', name:'الكهرباء', kw:'اللوحات الكهربائية|المولد|كهرب'},
+  {k:'سباكة', name:'السباكة', kw:'السباكة|الخزانات والمياه|طلمبات المياه|صرف|خزان'},
+  {k:'غازات', name:'الغازات الطبية', kw:'الغازات'},
+  {k:'مصاعد', name:'المصاعد', kw:'مصاعد|مصعد'},
+  {k:'مغاسل', name:'المغاسل والمجففات', kw:'مغاسل|مخفف'},
+  {k:'سنترال', name:'السنترال', kw:'سنترال'},
+  {k:'كاميرات', name:'كاميرات المراقبة', kw:'كاميرا'},
+  {k:'حريق', name:'طلمبات الحريق والمياه الغاطس', kw:'حريق|اطفاء|إطفاء'},
+  {k:'معلومات', name:'نظم المعلومات', kw:'معلومات|نظم|شبكات'}
+];
+function pmTradeDefs(){
+  const st=(typeof settings!=='undefined'&&settings)?settings.pmTrades:null;
+  const L=(st&&Array.isArray(st.list)&&st.list.length)?st.list:PM_TRADES_DEFAULT;
+  return L.map(x=>({k:String(x.k||''),name:String(x.name||x.k||''),kw:String(x.kw||'')})).filter(x=>x.k);
+}
+function pmTradeOpts(){return [['كل','كل النماذج']].concat(pmTradeDefs().map(x=>[x.k,x.name]))}
+const pmTradeName=k=>{if(k==='كل')return 'كل النماذج';const h=pmTradeDefs().find(x=>x.k===k);return h?h.name:String(k||'')};
 function pmTechList(){
   const st=(typeof settings!=='undefined'&&settings)?settings.pmTechs:null;
   if(st&&Array.isArray(st.list))return st.list;
@@ -272,7 +292,10 @@ function pmTechList(){
 }
 function pmTrade(t){
   const s=String(t.system||'')+' '+String(t.trade||'');
-  for(const [rx,k] of PM_SYS_TRADE)if(rx.test(s))return k;
+  for(const d of pmTradeDefs()){
+    if(!d.kw)continue;
+    try{if(new RegExp(d.kw).test(s))return d.k}catch(e){}
+  }
   return '';
 }
 function pmTechFor(t,d){
@@ -361,7 +384,67 @@ function vPMTechs(){
   <div class="msg">الاسم اللي بيتكتب في خانة «التوقيع» جوه النماذج، والفترة اللي بيتكتب فيها. الاسم بيتحدد <b>بتاريخ التنفيذ</b> مش بتاريخ الطباعة — يعني نموذج فيه تنفيذ يوم ١٠ مارس بيتطبع باسم الفني الساري في ١٠ مارس.</div>
   <div class="msg">«كل النماذج» بيشتغل لأي نموذج ملوش اسم خاص بتخصصه؛ والاسم الخاص بالتخصص بيغلبه. لو مفيش اسم ساري في التاريخ، الخانة بتطلع فاضية.</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTechDlg(-1)">إضافة اسم فني</button><button class="btn alt" onclick="pmTab='week';render()">رجوع</button></div>
-  <div class="wrap" style="margin-top:8px"><table><tr>${['النطاق','الاسم','من تاريخ','إلى تاريخ','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows||'<tr><td colspan="5">مفيش أسماء مسجلة — النماذج هتطبع من غير اسم فني</td></tr>'}</table></div></div>`;
+  <div class="wrap" style="margin-top:8px"><table><tr>${['النطاق','الاسم','من تاريخ','إلى تاريخ','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows||'<tr><td colspan="5">مفيش أسماء مسجلة — النماذج هتطبع من غير اسم فني</td></tr>'}</table></div></div>`+pmSysCard();
+}
+/* ====== أنظمة الفنيين: عرض/تعديل/إضافة ====== */
+function pmSysCard(){
+  const L=pmTradeDefs();
+  const cnt=k=>{try{return tasks.filter(t=>pmTrade(t)===k).length}catch(e){return 0}};
+  const used=k=>{try{return pmTechList().filter(x=>x.trade===k).length}catch(e){return 0}};
+  const rows=L.map((x,i)=>`<tr><td class="l"><b>${esc(x.name)}</b></td><td class="l" dir="ltr" style="font-size:11px;color:#555">${esc(x.kw||'—')}</td>
+  <td>${cnt(x.k)}</td><td>${used(x.k)}</td>
+  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm alt" onclick="pmSysDlg(${i})">تعديل</button><button class="btn sm" style="background:#b42318" onclick="pmSysDel(${i})">حذف</button></div></td></tr>`).join('');
+  return `<div class="card" style="margin-top:8px"><b>أنظمة الفنيين</b>
+  <div class="msg">دي الأسماء اللي بتظهر في «النطاق» وقت إضافة اسم فني. تقدر تعدّل الاسم أو الكلمات المفتاحية أو تضيف نظام جديد. تعديل الاسم بيغيّر اللي بيتعرض بس — أسماء الفنيين المسجلة والتنفيذات القديمة ما بتتأثرش.</div>
+  <div class="msg">«الكلمات المفتاحية» هي اللي بتحدد أي مهمة تتبع النظام ده (بتتقارن باسم نظام المهمة). افصل بينها بـ <code>|</code>.</div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmSysDlg(-1)">إضافة نظام</button><button class="btn alt" onclick="pmSysReset()">رجوع للأسماء الافتراضية</button></div>
+  <div class="wrap" style="margin-top:8px"><table><tr>${['النظام','الكلمات المفتاحية','مهام تابعة','أسماء فنيين','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows||'<tr><td colspan="5">مفيش أنظمة — دوس «إضافة نظام»</td></tr>'}</table></div></div>`;
+}
+function pmSysDlg(i){
+  const L=pmTradeDefs();
+  const e=(i>=0&&L[i])?L[i]:{k:'',name:'',kw:''};
+  const old=document.getElementById('tsd');if(old)old.remove();
+  const d=document.createElement('div');d.id='tsd';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML=`<div class="card" style="max-width:560px;width:100%">
+  <b>${i>=0?'تعديل نظام':'إضافة نظام'}</b>
+  <div class="msg" style="margin:8px 0">اسم النظام زي ما هو في خطة المرافق، وكلمات مفتاحية تفصله بـ | (مثال: تكييف|تكيف|تبريد).</div>
+  <div class="row" style="flex-wrap:wrap;gap:8px">
+  <label>الاسم<input id="ts_n" value="${esc(e.name||'')}" data-keep="1"></label>
+  <label>الكلمات المفتاحية<input id="ts_k" value="${esc(e.kw||'')}" data-keep="1" dir="ltr" style="min-width:240px"></label></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end">
+  <button class="btn" onclick="pmSysSave(${i})">حفظ</button>
+  <button class="btn alt" onclick="document.getElementById('tsd').remove()">إلغاء</button></div></div>`;
+  document.body.appendChild(d);
+}
+async function pmSysSave(i){
+  const L=pmTradeDefs().slice();
+  const name=document.getElementById('ts_n').value.trim();
+  const kw=document.getElementById('ts_k').value.trim();
+  if(!name){alert('اكتب اسم النظام');return}
+  if(i>=0){
+    L[i]=Object.assign({},L[i],{name:name,kw:kw});
+  }else{
+    const base='sys'+Date.now().toString(36);
+    L.push({k:base,name:name,kw:kw});
+  }
+  await saveSet('pmTrades',{list:L});
+  const d=document.getElementById('tsd');if(d)d.remove();
+  toast('اتحفظ ✓');render();
+}
+async function pmSysDel(i){
+  const L=pmTradeDefs().slice();
+  const e=L[i];if(!e)return;
+  const used=pmTechList().filter(x=>x.trade===e.k).length;
+  if(used&&!confirm('النظام «'+e.name+'» مستخدم في '+used+' اسم فني. لو حذفته الأسماء دي هتفضل موجودة بس مش هتتربط بمهام. أكمل؟'))return;
+  if(!used&&!confirm('حذف نظام «'+e.name+'»؟'))return;
+  L.splice(i,1);
+  await saveSet('pmTrades',{list:L});
+  toast('اتحذف ✓');render();
+}
+async function pmSysReset(){
+  if(!confirm('رجوع أسماء الأنظمة الافتراضية؟ (أي تعديل أو إضافة عملتها هيتشال)'))return;
+  await saveSet('pmTrades',{list:[]});
+  toast('رجعت للأسماء الافتراضية ✓');render();
 }
 function pmTechDlg(i){
   const L=pmTechList();
@@ -372,7 +455,7 @@ function pmTechDlg(i){
   <b>${i>=0?'تعديل اسم فني':'إضافة اسم فني'}</b>
   <div class="msg" style="margin:8px 0">الاسم بيتكتب في خانة التوقيع في الفترة من/إلى. سيب «إلى» فاضي لو لسه شغال.</div>
   <div class="row" style="flex-wrap:wrap;gap:8px">
-  <label>النطاق<select id="tc_t">${PM_TRADE_OPTS.map(o=>`<option value="${o[0]}" ${e.trade===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+  <label>النطاق<select id="tc_t">${pmTradeOpts().map(o=>`<option value="${o[0]}" ${e.trade===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
   <label>الاسم<input id="tc_n" value="${esc(e.name||'')}" data-keep="1"></label>
   <label>من تاريخ<input id="tc_f" type="date" value="${esc(String(e.from||'').slice(0,10))}"></label>
   <label>إلى تاريخ<input id="tc_o" type="date" value="${esc(String(e.to||'').slice(0,10))}"></label></div>
