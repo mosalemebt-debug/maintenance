@@ -567,7 +567,9 @@ function pmYearForms(){
       if(g==='سنوي')return fr==='سنوي'||fr==='ربع سنوي'||fr==='نصف سنوي'||(/شهري/.test(pmFormCad(f))&&fr==='شهري');
       return true;
     };
-    return ts.some(ok);
+    if(ts.some(ok))return true;
+    /* كمان: لو للنموذج صف في خطة المرافق بيتطبع حتى قبل استيراد مهامه */
+    try{return planFlat().some(r=>r.form===f.id)}catch(e){return false}
   });
 }
 /* اليومي والأسبوعي: صفحة لكل شهر · الشهري والسنوي: صفحة واحدة للسنة (أعمدتها ١٢ شهر) */
@@ -738,6 +740,24 @@ function pmfPrintSel(){
   }
   pmYearPrint(y,s);
 }
+let pmfCadPick='';
+function pmfCadOf(f){
+  const g=String(f.group||'').replace(/^ال/,'').replace(/[أإآ]/g,'ا');
+  if(/يومي/.test(g))return 'يومي';
+  if(/اسبوعي/.test(g))return 'أسبوعي';
+  if(/شهري/.test(g))return 'شهري';
+  if(/سنوي/.test(g))return 'سنوي';
+  return g||'';
+}
+function pmfByCad(cad){
+  const s=pmfSel();s.clear();
+  const F=pmYearForms();
+  F.forEach(f=>{if(pmfCadOf(f)===cad)s.add(f.id)});
+  pmfCadPick=cad;
+  if(!s.size){toast('مفيش نماذج بالدورية دي');render();return}
+  toast('اتحدد '+s.size+' نموذج '+cad+' — دوس «طباعة المختار»');
+  render();
+}
 function pmfPickCard(){
   const F=pmYearForms().slice().sort((a,b)=>{
     const g=['اليومي','الاسبوعي','الشهري','السنوي'];
@@ -751,6 +771,7 @@ function pmfPickCard(){
   <td style="text-align:center">${i+1}</td><td>${esc(f.name)}</td><td style="text-align:center">${esc(String(f.group||'').replace(/^ال/,''))}</td><td style="text-align:center">${esc(f.fam||'')}</td><td style="text-align:center;direction:ltr">${esc(f.code||'')}</td></tr>`).join('');
   return `<div class="card"><b>طباعة نماذج مختارة — علّم اللي عايزه</b>
   <div class="msg">علّم نموذج أو أكتر من القائمة (${F.length} نموذج)، وبعدها «طباعة المختار» بيطبع اللي متحدد بس بنفس شكل الورقة المعتمدة. «طباعة الكل» تحت لسه شغالة زي ما هي.</div>
+  <div class="row" style="margin-top:8px"><b style="align-self:center">اطبع بدورية:</b>${['يومي','أسبوعي','شهري','سنوي'].map(c=>{const n=F.filter(f=>pmfCadOf(f)===c).length;return `<button class="btn ${pmfCadPick===c?'':'alt'}" ${n?'':'disabled'} onclick="pmfByCad('${c}')">${c} (${n})</button>`}).join('')}<span class="msg">بيحدد كل نماذج الدورية دي — وتطلع ورا بعض بالترتيب.</span></div>
   <div class="row" style="margin-top:8px"><label>بحث<input id="pmf_q" data-keep="1" value="${esc(pmfQ)}" placeholder="اسم النموذج أو الكود أو التخصص" oninput="pmfFilter(this.value)"></label>
   <label>التخصص<select id="pmf_fam" onchange="pmfFamSet(this.value)"><option value="all">كل التخصصات</option>${fams.map(x=>`<option value="${esc(x)}" ${pmfFam===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
   <button class="btn alt" onclick="pmfAll(true)">تحديد الكل</button>
