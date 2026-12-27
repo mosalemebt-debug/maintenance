@@ -227,7 +227,7 @@ async function pmRunSave(id,due){
 const PM_BF_FROM='2026-01-01';
 const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
 /* حالة شاشة الملء: الفترة + النطاق + النتيجة + المنفّذ */
-let pmBf={from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0};
+let pmBf={from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0,anchor:false};
 function pmBfDefaults(){if(!pmBf.from)pmBf.from=PM_BF_FROM;if(!pmBf.to)pmBf.to=pmToday()}
 /* كل دفعات الملء المسجلة — الأحدث آخر القايمة */
 function pmBfBatches(){
@@ -353,8 +353,13 @@ function pmBfPlan(from,to){
   const out=[];
   pmBfScope().forEach(t=>{
     const st=String(t.start||'').slice(0,10);
-    if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>g)return;          /* البند لسه مبدأش قبل نهاية الفترة */
-    let d=(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>f)?st:f;       /* البند اللي بدأ جوه الفترة يبدأ من استحقاقه الأول */
+    /* الأساس «من التاريخ اللي اختاره المستخدم»؛ ولو علّم «من أول استحقاق البند» بيبدأ من تاريخ بداية البند
+       وبيتخطى البند اللي لسه مبدأش قبل نهاية الفترة */
+    let d=f;
+    if(pmBf.anchor){
+      if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>g)return;
+      if(/^\d{4}-\d{2}-\d{2}$/.test(st)&&st>f)d=st;
+    }
     const have=done[t.id]||[];
     let guard=0;
     while(d&&d<=g&&guard++<2000){
@@ -661,6 +666,7 @@ function pmBfDlg(){
   <div class="grid" style="margin-top:8px">
     <label>من تاريخ<input id="bf_from" type="date" value="${esc(pmBf.from)}" onchange="pmBf.from=this.value;pmBfRedraw()"></label>
     <label>إلى تاريخ<input id="bf_to" type="date" value="${esc(pmBf.to)}" onchange="pmBf.to=this.value;pmBfRedraw()"></label>
+    <label style="align-self:end"><input type="checkbox" id="bf_anchor" ${pmBf.anchor?'checked':''} onchange="pmBf.anchor=this.checked;pmBfRedraw()"> ابدأ من أول استحقاق مسجل للبند</label>
   </div>
   <div class="row" style="margin-top:6px;gap:6px">
     <button class="btn sm alt" onclick="pmBfQuick('year')">من أول السنة</button>
