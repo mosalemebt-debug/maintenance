@@ -487,21 +487,149 @@ function pmfWeekPlan(){
   });
   return{list,missing,due};
 }
-function pmfWeekPrint(){
-  const p=pmfWeekPlan(),list=p.list,missing=p.missing;
-  const now=new Date(),m=now.getMonth()+1,y=now.getFullYear();
-  const ws=pmToday(),we=pmAddD(ws,6);
+/* ================= مركز الطباعة: أسبوع / يومي / شهري ================= */
+/* اختيار الأسبوع في مركز الطباعة — السبت أول الأسبوع زي باقي البرنامج */
+let pmwStart=null,pmwLate=false,pmwNoDaily=false;
+function pmwWS(){if(!pmwStart)pmwStart=pmWeekStart(pmToday());return pmwStart}
+function pmwNav(n){pmwStart=pmAddD(pmwWS(),7*n);render()}
+function pmwNow(){pmwStart=pmWeekStart(pmToday());render()}
+function pmwSet(v){if(v){pmwStart=pmWeekStart(v);render()}}
+function pmwLateSet(v){pmwLate=!!v;render()}
+function pmwNoDailySet(v){pmwNoDaily=!!v;render()}
+/* المهام المستحقة في أسبوع معين (من السبت للجمعة) + المتأخر قبل بدايته */
+function pmwDueList(ws,we,withLate){
+  const all=(typeof tasks!=='undefined'?tasks:[]).filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo);
+  const inW=all.filter(x=>x.due>=ws&&x.due<=we);
+  const late=all.filter(x=>x.due<ws);
+  const use=withLate?inW.concat(late):inW;
+  use.sort((a,b)=>String(a.due).localeCompare(String(b.due)));
+  return{inW,late,use};
+}
+/* النموذج المعتمد لكل مهمة مستحقة — نموذج واحد لكل نظام/دورية */
+function pmwFormOf(x){
+  const fam=ebtFamily(x.t.system);let f=pmfFormFor(fam,x.t.freq);
+  if(!f&&fam==='حريق')f=pmfFormFire(x.t.freq);
+  return f||null;
+}
+function pmwFormsOf(list){
+  const seen={},forms=[],missing=[];
+  list.forEach(x=>{
+    const f=pmwFormOf(x);
+    if(!f){missing.push(x);return}
+    if(seen[f.id])return;seen[f.id]=1;forms.push({f,sys:x.t.system,freq:x.t.freq,due:x.due});
+  });
+  return{forms,missing};
+}
+/* الشهور اللي الأسبوع واقع فيها (أسبوع واحد ممكن يعدّي على شهرين) */
+function pmwMonthsOf(ws,we){
+  const out=[];let d=ws;
+  while(d<=we){const y=+d.slice(0,4),m=+d.slice(5,7);if(!out.some(o=>o.m===m&&o.y===y))out.push({m,y});d=pmAddD(d,1)}
+  return out;
+}
+/* اليومي/الأسبوعي/القراءات: صفحة لكل شهر في الأسبوع — والباقي صفحة سنة واحدة */
+function pmwPagesOf(ws,we,forms){
+  const out=[],months=pmwMonthsOf(ws,we);
+  forms.forEach(({f})=>{
+    const per=(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
+    if(per)months.forEach(({m,y})=>out.push({f,m,y}));
+    else out.push({f,m:months[0].m,y:months[0].y});
+  });
+  return out;
+}
+/* شريط المعاينة والطباعة المشترك */
+function pmPrintOverlay(title,sub,pagesHtml,warn){
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
-  const pages=list.map(({f})=>{
-    const h=pmfSheet(f,m,y,String(y));
-    return h.replace('class="prpage ebt"','class="prpage ebt '+(f.layout==='daily'?'pp':'pl')+'"');
-  }).join('');
-  o.innerHTML=`<div class="prtools"><b>نماذج الأسبوع</b><div class="msg">${list.length} نموذج — من ${fd(ws)} إلى ${fd(we)}${missing.length?' · '+missing.length+' مهمة مستحقة بدون نموذج مطابق':''}</div>
-  ${missing.length?`<div class="msg s-warn">بدون نموذج: ${missing.map(x=>esc(x.t.system)+' ('+esc(x.t.freq)+')').join(' · ')}</div>`:''}
+  o.innerHTML=`<div class="prtools"><b>${title}</b><div class="msg">${sub}</div>
+  ${warn?`<div class="msg s-warn">${warn}</div>`:''}
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة الكل</button><button class="btn alt" onclick="pmPrintPdfAll()">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
-  <div id="prpages">${pages}</div>`;
+  <div id="prpages">${pagesHtml}</div>`;
   document.body.appendChild(o);
+}
+function pmPageHtml(f,m,y){
+  return pmfSheet(f,m,y,String(y)).replace('class="prpage ebt"','class="prpage ebt '+(f.layout==='daily'?'pp':'pl')+'"');
+}
+/* طباعة نماذج أسبوع واحد بس */
+function pmwPrint(wsIn,withLate,noDaily){
+  const ws=pmWeekStart(wsIn||pmToday()),we=pmAddD(ws,6);
+  const D=pmwDueList(ws,we,withLate);
+  const o0=pmwFormsOf(D.use);
+  const missing=o0.missing;
+  const forms=noDaily?o0.forms.filter(x=>pmfCadOf(x.f)!=='يومي'):o0.forms;
+  const pages=pmwPagesOf(ws,we,forms);
+  if(!pages.length){alert('مفيش مهام مستحقة في الأسبوع ده'+(missing.length?' — اللي مستحق كله ملهوش نموذج مطابق':''));return}
+  const warn=missing.length?('بدون نموذج مطابق: '+missing.map(x=>esc(x.t.system)+' ('+esc(x.t.freq)+')').join(' · ')):'';
+  pmPrintOverlay('نماذج الأسبوع',
+    D.use.length+' مهمة مستحقة · '+forms.length+' نموذج · '+pages.length+' صفحة — من السبت '+fd(ws)+' إلى الجمعة '+fd(we),
+    pages.map(({f,m,y})=>pmPageHtml(f,m,y)).join(''),warn);
+}
+function pmfWeekPrint(){pmwPrint(pmWeekStart(pmToday()),0)}
+/* كارت الأسبوع في مركز الطباعة */
+function pmwCard(){
+  const ws=pmwWS(),we=pmAddD(ws,6),cur=(ws===pmWeekStart(pmToday()));
+  const D=pmwDueList(ws,we,pmwLate);
+  const o0=pmwFormsOf(D.use),missing=o0.missing;
+  const forms=pmwNoDaily?o0.forms.filter(x=>pmfCadOf(x.f)!=='يومي'):o0.forms;
+  const pages=pmwPagesOf(ws,we,forms);
+  const cadN={};o0.forms.forEach(x=>{const c=pmfCadOf(x.f)||'—';cadN[c]=(cadN[c]||0)+1});
+  const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cadN[c]).map(c=>c+' '+cadN[c]).join(' · ');
+  const rows=D.use.map(x=>{
+    const f=pmwFormOf(x),late=(x.due<ws);
+    return `<tr><td style="white-space:nowrap">${fd(x.due)}</td><td>${esc(x.t.system||'')}</td><td class="l">${esc(x.t.task||'')}</td><td>${esc(x.t.freq||'')}</td><td class="l">${f?esc(f.name):'<span class="s-bad">بدون نموذج</span>'}</td><td>${late?'<span class="s-bad">متأخر</span>':'<span class="s-ok">في الأسبوع</span>'}</td></tr>`;
+  }).join('')||'<tr><td colspan="6" class="msg">مفيش مهام مستحقة في الأسبوع ده</td></tr>';
+  return `<div class="card" id="pmw_card"><b>١ — المستحق هذا الأسبوع</b>
+  <div class="msg">اختار الأسبوع، وهيطبع النماذج اللي عليها مهام مستحقة فيه بس — فاضية زي الورقة المعتمدة. النماذج اليومية والأسبوعية بصفحة الشهر اللي الأسبوع واقع فيه، والشهرية والسنوية صفحة واحدة.</div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn alt" onclick="pmwNav(-1)">◀ الأسبوع السابق</button>
+    <button class="btn alt" onclick="pmwNow()">الأسبوع الحالي</button>
+    <button class="btn alt" onclick="pmwNav(1)">الأسبوع التالي ▶</button>
+    <label>أي يوم في الأسبوع<input type="date" value="${ws}" onchange="pmwSet(this.value)"></label>
+    <label style="align-self:center;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" ${pmwLate?'checked':''} onchange="pmwLateSet(this.checked)"> ضم المتأخر اللي قبله (${D.late.length})</label>
+    <label style="align-self:center;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" ${pmwNoDaily?'checked':''} onchange="pmwNoDailySet(this.checked)"> من غير النماذج اليومية</label>
+  </div>
+  <div class="msg" style="margin-top:8px"><b>الأسبوع: من السبت ${fd(ws)} إلى الجمعة ${fd(we)}${cur?' (الأسبوع الحالي)':''}</b> — ${D.use.length} مهمة مستحقة · ${forms.length} نموذج · ${pages.length} صفحة${cadTxt?' ('+cadTxt+')':''}${missing.length?' · '+missing.length+' مهمة بدون نموذج مطابق':''}</div>
+  <div class="msg">النماذج اليومية والأسبوعية بتتطبع بصفحة الشهر اللي الأسبوع واقع فيه — فلو طبعتهم مرة في أول الشهر مش محتاج تطبعهم تاني كل أسبوع (استخدم «من غير النماذج اليومية»).</div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmwPrint('${ws}',${pmwLate?1:0},${pmwNoDaily?1:0})">طباعة نماذج الأسبوع (${pages.length} صفحة)</button></div>
+  <div class="wrap" style="margin-top:8px"><table><tr><th>الاستحقاق</th><th>النظام</th><th>المهمة</th><th>التكرار</th><th>النموذج اللي هيتطبع</th><th>الحالة</th></tr>${rows}</table></div></div>`;
+}
+/* ---------- النماذج اليومية ---------- */
+let pmdM=null,pmdY=null;
+function pmdCtx(){const n=new Date();if(!pmdM)pmdM=n.getMonth()+1;if(!pmdY)pmdY=n.getFullYear();return{m:pmdM,y:pmdY}}
+function pmdSet(k,v){if(k==='m'&&+v)pmdM=+v;if(k==='y'&&+v)pmdY=+v;render()}
+function pmdForms(){return pmYearForms().filter(f=>pmfCadOf(f)==='يومي')}
+function pmdPrint(){
+  const {m,y}=pmdCtx(),F=pmdForms();
+  if(!F.length){alert('مفيش نماذج يومية معتمدة');return}
+  pmPrintOverlay('النماذج اليومية','شهر '+MONTH_AR[m-1]+' '+y+' — '+F.length+' نموذج · '+F.length+' صفحة',
+    F.map(f=>pmPageHtml(f,m,y)).join(''),'');
+}
+function pmdCard(){
+  const {m,y}=pmdCtx(),F=pmdForms();
+  return `<div class="card" id="pmd_card"><b>٢ — النماذج اليومية</b>
+  <div class="msg">نماذج الدورية اليومية المعتمدة (${F.length} نموذج) — صفحة الشهر كاملة لكل نموذج، والخانة بتتعلّم ✓ من التنفيذ المسجل في سجل الخطة.</div>
+  <div class="row" style="margin-top:8px">
+  <label>الشهر<select onchange="pmdSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmdSet('y',this.value)"></label>
+  <button class="btn" onclick="pmdPrint()">طباعة النماذج اليومية (${F.length} صفحة)</button></div></div>`;
+}
+/* ---------- النماذج الشهرية ---------- */
+let pmmY=null;
+function pmmCtx(){if(!pmmY)pmmY=new Date().getFullYear();return pmmY}
+function pmmSet(v){if(+v)pmmY=+v;render()}
+function pmmForms(){return pmYearForms().filter(f=>pmfCadOf(f)==='شهري')}
+function pmmPrint(){
+  const y=pmmCtx(),F=pmmForms();
+  if(!F.length){alert('مفيش نماذج شهرية معتمدة');return}
+  pmPrintOverlay('النماذج الشهرية','سنة '+y+' — '+F.length+' نموذج · '+F.length+' صفحة (عمود لكل شهر)',
+    F.map(f=>pmPageHtml(f,12,y)).join(''),'');
+}
+function pmmCard(){
+  const y=pmmCtx(),F=pmmForms();
+  return `<div class="card" id="pmm_card"><b>٣ — النماذج الشهرية</b>
+  <div class="msg">نماذج الدورية الشهرية المعتمدة (${F.length} نموذج) — صفحة واحدة لكل نموذج فيها الـ١٢ شهر، والتوقيع بيتحط على الشهر المنفّذ.</div>
+  <div class="row" style="margin-top:8px">
+  <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmmSet(this.value)"></label>
+  <button class="btn" onclick="pmmPrint()">طباعة النماذج الشهرية (${F.length} صفحة)</button></div></div>`;
 }
 /* ضبط كل صفحة نموذج على ورقة A4 واحدة: عرض الصفحة بعرض ورقة الطباعة بالظبط،
    وبعدين تصغير ارتفاعات الصفوف، ولو لسه فيه زيادة تصغير بسيط للصفحة كلها (من غير قص أي صف) */
@@ -801,7 +929,7 @@ function vPMForms(){
   const yearCard=`<div class="card"><b>نماذج السنة كلها — من يناير لحد ديسمبر ${nowY}</b>
   <div class="msg">بتطبع ${a.pages} صفحة لـ${a.forms} نموذج، مليانة من سجل تنفيذ الخطة (بما فيه المسجل بأثر رجعي): اليومي والأسبوعي صفحة لكل شهر، والشهري والسنوي صفحة واحدة بالسنة. الشهر اللي مفيهوش تنفيذ بيطلع فاضي زي حالته.</div>
   <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة الكل (${a.forms} نموذج · ${a.pages} صفحة)</button></div></div>`;
-  return yearCard+pmfFillCard()+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج — المعاينة بتطلع بشكل النموذج المعتمد، والشهر والسنة وطريقة التعبئة من كارت «الشهر والأيام» فوق. التوقيع فاضي للطباعة الورقية.</div>
+  return pmwCard()+pmdCard()+pmmCard()+yearCard+pmfFillCard()+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج — المعاينة بتطلع بشكل النموذج المعتمد، والشهر والسنة وطريقة التعبئة من كارت «الشهر والأيام» فوق. التوقيع فاضي للطباعة الورقية.</div>
   <div class="grid" style="margin-top:8px">
     <label>النموذج<select id="pmf_f">${opts}</select></label>
   </div>

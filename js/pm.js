@@ -105,7 +105,7 @@ function vPM(){
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
-  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','طباعة النماذج المعتمدة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
+  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','الطباعة والنماذج'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
   let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
@@ -174,15 +174,16 @@ function pmEdit(id){
 /* ================= تنفيذ مهمة ================= */
 const isTankTask=t=>/تطهير|تحليل مياه|خزان/.test((t.system||'')+' '+(t.task||''));
 function pmRunDlg(id,due){
-  const t=tasks.find(x=>x.id===id);if(!t)return;closeEdit();
+  const t=tasks.find(x=>x.id===id);if(!t)return;closeEdit();window.pmRunT=t;
   const i=pmInfo(t),vf=pmValFields(t),tank=isTankTask(t);
   const d=document.createElement('div');d.id='md';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
   d.innerHTML=`<div class="card" style="max-width:720px;margin:16px auto"><b>تنفيذ ${esc(t.code||'')} – ${esc(t.task)}</b>
   <div class="msg">${esc(t.system||'')}${t.assetCode?' · أصل '+esc(t.assetCode):''} · ${esc(t.freq||'')}${t.std?' · المعيار: '+esc(t.std):''} · الاستحقاق ${fd(due||i.due)}</div>
   <div class="grid" style="margin-top:8px">
-  <label>تاريخ التنفيذ<input type="date" id="run_date" value="${pmToday()}"></label>
+  <label>تاريخ التنفيذ<input type="date" id="run_date" value="${pmToday()}" onchange="pmRunByChg()"></label>
   <label>النتيجة<select id="run_res"><option>تم</option><option>تم بملاحظة</option><option>لم يتم</option></select></label>
-  <label>المنفّذ<input id="run_by" value="${esc(window.USER_EMAIL||'')}"></label>
+  <label>المنفّذ<select id="run_sel" onchange="pmRunByChg()">${(()=>{const P=pmTechPickList(t,due||i.due);const opts=[];if(!P.mine.length&&!P.rest.length)return '<option value="__other" selected>اسم تاني…</option>';opts.push('<option value="">— اختر —</option>');if(P.mine.length)opts.push('<optgroup label="'+esc(pmTradeName(pmTrade(t)))+'">'+P.mine.map(n=>`<option ${n===P.sug?'selected':''}>${esc(n)}</option>`).join('')+'</optgroup>');if(P.rest.length)opts.push('<optgroup label="باقي الفنيين">'+P.rest.map(n=>`<option ${n===P.sug?'selected':''}>${esc(n)}</option>`).join('')+'</optgroup>');opts.push('<option value="__other">اسم تاني…</option>');return opts.join('')})()}</select></label>
+  <label id="run_by_wrap" style="display:${pmTechNames().length?'none':'block'}">اسم المنفّذ (مش في القايمة)<input id="run_by" data-keep="1" value=""></label>
   ${vf.map(pmValInput).join('')}
   ${tank?`<label>نتيجة تحليل المياه<select id="run_test"><option value="">— لم يُرفع بعد —</option><option>مطابق</option><option>غير مطابق</option></select></label><label>المعمل<input id="run_lab"></label>`:''}
   </div>
@@ -190,6 +191,16 @@ function pmRunDlg(id,due){
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunSave('${t.id}','${due||i.due}')">حفظ التنفيذ</button><button class="btn alt" onclick="pmPrintForm('${t.id}')">🖨 طباعة النموذج</button><button class="btn alt" onclick="attPick('${t.id}','taskRun')">📎 إرفاق صورة/ملف</button><button class="btn alt" onclick="closeEdit()">إلغاء</button></div>
   <div id="run_att" class="msg">${attList(t.id)}</div></div>`;
   document.body.appendChild(d);
+}
+/* اختيار المنفّذ: من القايمة، أو كتابة اسم مش مسجل */
+function pmRunByChg(){
+  const sel=document.getElementById('run_sel'),w=document.getElementById('run_by_wrap'),inp=document.getElementById('run_by');
+  if(!sel||!w)return;
+  if(sel.value==='__other'){w.style.display='block';if(inp)inp.focus();return}
+  w.style.display='none';
+  const d=(document.getElementById('run_date')||{}).value;
+  const t=(typeof pmRunT!=='undefined')?pmRunT:null;
+  if(t&&d){const n=pmTechFor(t,d);if(n&&sel.value!==n){const o=[...sel.options].find(x=>x.value===n);if(o)sel.value=n}}
 }
 async function pmRunSave(id,due){
   const t=tasks.find(x=>x.id===id);if(!t)return;
@@ -203,7 +214,9 @@ async function pmRunSave(id,due){
   if(tank&&result!=='لم يتم'&&!test){alert('مهمة تطهير/تحليل خزان: لازم تسجل نتيجة تحليل المياه (مطابق أو غير مطابق) قبل إغلاق المهمة.');return}
   const doneAt=g('run_date')||pmToday();
   const rid='tr'+Date.now()+'-'+DEV;
-  const o={taskId:id,due:due||pmInfo(t).due,doneAt,by:g('run_by'),result,values,note,attachments:attOf(id).map(a=>a.id),at:new Date().toISOString()};
+  const selV=(document.getElementById('run_sel')||{}).value||'';
+  const byName=(selV&&selV!=='__other')?selV:String(g('run_by')||'').trim();
+  const o={taskId:id,due:due||pmInfo(t).due,doneAt,by:byName,result,values,note,attachments:attOf(id).map(a=>a.id),at:new Date().toISOString()};
   if(tank&&test)o.water={test,lab};
   taskRuns.unshift({id:rid,...o});
   await db.collection('taskRuns').doc(rid).set(o);
@@ -289,6 +302,25 @@ function pmTechList(){
   const st=(typeof settings!=='undefined'&&settings)?settings.pmTechs:null;
   if(st&&Array.isArray(st.list))return st.list;
   return PM_TECHS_DEFAULT;
+}
+/* أسماء الفنيين المسجلين — اللي بتطبع في النماذج، واللي بتختار منها في شاشة التنفيذ */
+function pmTechNames(){
+  const out=[];
+  pmTechList().forEach(x=>{const n=String(x.name||'').trim();if(n&&out.indexOf(n)<0)out.push(n)});
+  return out;
+}
+/* الأسماء المرشحة لمهمة معينة في تاريخ: تخصص البند الأول، وبعدين الباقي */
+function pmTechPickList(t,d){
+  const k=pmTrade(t),L=pmTechList(),day=String(d||pmToday()).slice(0,10);
+  const ok=x=>x&&x.from&&day>=String(x.from).slice(0,10)&&(!x.to||day<=String(x.to).slice(0,10));
+  const mine=[],rest=[];
+  pmTechNames().forEach(n=>{
+    const rows=L.filter(x=>String(x.name||'').trim()===n);
+    const forTrade=rows.some(x=>x.trade===k);
+    const live=rows.some(ok)||rows.some(x=>!x.to);
+    (forTrade?mine:rest).push({n,live});
+  });
+  return {mine:mine.map(x=>x.n),rest:rest.map(x=>x.n),sug:pmTechFor(t,day)||''};
 }
 function pmTrade(t){
   const s=String(t.system||'')+' '+String(t.trade||'');
