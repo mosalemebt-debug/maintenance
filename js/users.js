@@ -5,6 +5,7 @@
 const PAGES=[
   ['daily','المتابعة اليومية',['notices','purchases','rounds','assets'],[]],
   ['att','الحضور والانصراف',['attendance'],['attendance']],
+  ['atttech','حضور الفني',['attendance'],['attendance']],
   ['round','المرور اليومي',['rounds','notices'],['rounds','notices']],
   ['notices','الصيانة العلاجية',['notices','purchases','assets'],['notices','purchases']],
   ['jobsheets','JobSheet',['jobsheets','notices','assets'],['jobsheets']],
