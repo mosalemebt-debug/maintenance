@@ -237,11 +237,50 @@ async function pmRunSave(id,due){
 }
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
-const PM_BF_FROM=()=>String(new Date().getFullYear())+'-01-01';   /* بداية السنة الحالية — الملء بيبدأ منها دايماً */
+const PM_BF_FROM=y=>String(+y||new Date().getFullYear())+'-01-01';   /* بداية السنة المختارة — الملء بيبدأ منها دايماً */
 const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
 /* حالة شاشة الملء: الفترة + النطاق + النتيجة + المنفّذ */
-let pmBf={from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0};
-function pmBfDefaults(){pmBf.from=PM_BF_FROM();if(!pmBf.to)pmBf.to=pmToday()}
+let pmBf={year:new Date().getFullYear(),from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0};
+function pmBfDefaults(){
+  const y=+pmBf.year||new Date().getFullYear(),cur=new Date().getFullYear();
+  pmBf.from=PM_BF_FROM(y);
+  /* النهاية الافتراضية: النهاردة لو السنة الحالية، وإلا آخر السنة المختارة */
+  if(!pmBf.to||String(pmBf.to).slice(0,4)!==String(y))pmBf.to=(y===cur?pmToday():y+'-12-31');
+  if(pmBf.to<pmBf.from)pmBf.to=y+'-12-31';
+}
+/* اختيار السنة قبل الملء: شاشة صغيرة، الافتراضي السنة الحالية */
+function pmBfYearDlg(){
+  if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))){alert('الملء الجماعي متاح لحساب مدير الصيانة بس');return}
+  const cur=new Date().getFullYear(),y0=+pmBf.year||cur;
+  const years=[];for(let y=cur-2;y<=cur+2;y++)years.push(y);
+  if(!years.includes(y0))years.push(y0);
+  const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:14px';
+  d.innerHTML=`<div class="card" style="max-width:420px;margin:40px auto">
+  <b>ملء كل الخطط — اختار السنة</b>
+  <div class="msg" style="margin:6px 0">الملء بيبدأ من ١ يناير من السنة اللي تختارها، وبيسجل التنفيذ عند كل استحقاق جوه السنة دي.</div>
+  <label style="margin-top:8px">السنة<select id="bfy" onchange="pmBf.year=+this.value">${years.map(y=>`<option value="${y}" ${y===y0?'selected':''}>${y}</option>`).join('')}</select></label>
+  <div class="row" style="margin-top:12px;justify-content:flex-end">
+    <button class="btn" onclick="pmBfYearGo()">متابعة</button>
+    <button class="btn alt" onclick="document.getElementById('mdb').remove()">إلغاء</button>
+  </div></div>`;
+  document.body.appendChild(d);
+}
+function pmBfYearGo(){
+  const el=document.getElementById('bfy');
+  pmBf.year=+((el&&el.value)||pmBf.year)||new Date().getFullYear();
+  pmBf.from='';pmBf.to='';
+  pmBfDefaults();
+  const d=document.getElementById('mdb');if(d)d.remove();
+  pmBfDlg();
+}
+/* تغيير السنة من جوه شاشة الملء */
+function pmBfSetYear(v){
+  pmBfRead();
+  pmBf.year=+v||new Date().getFullYear();
+  pmBf.from='';pmBf.to='';pmBfDefaults();
+  const d=document.getElementById('mdb');if(d)d.remove();
+  pmBfDlg();
+}
 /* كل دفعات الملء المسجلة — الأحدث آخر القايمة */
 function pmBfBatches(){
   const s=(typeof settings!=='undefined'&&settings)?settings.pmBackfills:null;
@@ -650,7 +689,7 @@ function pmBfQuick(k){
   pmBfRead();
   const t=pmToday(),x=new Date(t+'T12:00:00');
   if(k==='today')pmBf.to=t;
-  else if(k==='yearEnd')pmBf.to=String(new Date().getFullYear())+'-12-31';
+  else if(k==='yearEnd')pmBf.to=String(+pmBf.year||new Date().getFullYear())+'-12-31';
   const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg();
 }
 function pmBfSysRows(){
@@ -679,9 +718,10 @@ function pmBfDlg(){
   const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:14px';
   d.innerHTML=`<div class="card" style="max-width:940px;margin:10px auto">
   <b>ملء كل الخطط كمنفّذة (بأثر رجعي)</b>
-  <div class="msg" style="margin:6px 0">الملء بيبدأ من <b>١ يناير ${String(new Date().getFullYear())}</b> لحد التاريخ اللي تختاره، لكل بنود الخطة النشطة، وبتسجيل تنفيذ عند كل استحقاق بدورية البند نفسه. الاستحقاق اللي عنده تنفيذ مسجل بالفعل في نفس الدورة بيتخطى.</div>
+  <div class="msg" style="margin:6px 0">الملء بيبدأ من <b>١ يناير ${+pmBf.year||new Date().getFullYear()}</b> لحد التاريخ اللي تختاره، لكل بنود الخطة النشطة، وبتسجيل تنفيذ عند كل استحقاق بدورية البند نفسه. الاستحقاق اللي عنده تنفيذ مسجل بالفعل في نفس الدورة بيتخطى.</div>
 
   <div class="grid" style="margin-top:8px">
+    <label>السنة<select id="bf_year" onchange="pmBfSetYear(this.value)">${(()=>{const cur=new Date().getFullYear(),y0=+pmBf.year||cur,L=[];for(let y=cur-2;y<=cur+2;y++)L.push(y);if(!L.includes(y0))L.push(y0);return L.map(y=>`<option value="${y}" ${y===y0?'selected':''}>${y}</option>`).join('')})()}</select></label>
     <label>إلى تاريخ<input id="bf_to" type="date" value="${esc(pmBf.to)}" onchange="pmBf.to=this.value;pmBfRedraw()"></label>
     <div class="k"><b>${esc(pmBf.from)}</b>البداية (أول السنة)</div>
   </div>
@@ -794,10 +834,10 @@ function pmBfCard(){
   if(live){
     const n=taskRuns.filter(r=>r.bf===bf.batch).length;
     return `<div class="card"><b>ملء الخطة كمنفّذة — مسجل</b><div class="msg">آخر دفعة: ${n} تنفيذ بأثر رجعي للفترة ${fd(bf.from)} → ${fd(bf.to)} بتاريخ ${fd(String(bf.at||'').slice(0,10))}${bf.by?' بواسطة '+esc(bf.by):''}${bf.result?' · النتيجة '+esc(bf.result):''}. كل تنفيذ منها متعلم في السجل إنه «تسجيل بأثر رجعي — دفعة واحدة».</div>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn alt" onclick="pmBfDlg()">ملء فترة تانية</button>${PM_TECHS_ON?'<button class="btn alt" onclick="pmTechApply()">تطبيق أسماء الفنيين على التنفيذات دي</button>':''}<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmBfUndo()">تراجع عن آخر دفعة (حذف ${n} تنفيذ)</button></div></div>`;
+    <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn alt" onclick="pmBfYearDlg()">ملء فترة تانية</button>${PM_TECHS_ON?'<button class="btn alt" onclick="pmTechApply()">تطبيق أسماء الفنيين على التنفيذات دي</button>':''}<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmBfUndo()">تراجع عن آخر دفعة (حذف ${n} تنفيذ)</button></div></div>`;
   }
   return `<div class="card"><b>ملء الخطة كمنفّذة (بأثر رجعي)</b><div class="msg">تسجيل بنود الخطة النشطة كمنفّذة في فترة تختارها أنت (من تاريخ → إلى تاريخ)، مع اختيار الأنظمة أو البنود والنتيجة والمنفّذ. بتاخد نسخة احتياطية الأول وبتوريك معاينة كل سطر قبل أي كتابة، وتقدر تتراجع عن الدفعة كلها.</div>
-  <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmBfDlg()">فتح شاشة الملء</button></div></div>`;
+  <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmBfYearDlg()">فتح شاشة الملء</button></div></div>`;
 }
 function pmHistory(id){
   const t=tasks.find(x=>x.id===id);if(!t)return;
