@@ -11,7 +11,7 @@ async function init(){
   if(window.ROLE==='custom'){tab=firstTab();nav();render()}
   if(window.ROLE==='admin'){db.collection('users').onSnapshot(s=>{usersList=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});db.collection('inbox').onSnapshot(s=>procInbox(s.docs.map(d=>({id:d.id,o:d.data()}))))}
   const t=setTimeout(()=>{},10000);
-  sub('notices',s=>{notices=s.docs.map(d=>normN({id:d.id,...d.data()})).sort((a,b)=>a.n-b.n);clearTimeout(t);renderSoon()});
+  sub('notices',s=>{notices=s.docs.map(d=>normN({id:d.id,...d.data()})).sort((a,b)=>a.n-b.n);window._noticesReady=true;clearTimeout(t);renderSoon()});
   sub('purchases',s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.k-b.k);renderSoon()});
   sub('rounds',s=>{rounds={};s.docs.forEach(d=>rounds[d.id]=d.data());renderSoon()});
   sub('settings',s=>{settings={};s.docs.forEach(d=>settings[d.id]=d.data());applyAssetLists();renderSoon()});
@@ -32,6 +32,7 @@ async function init(){
   sub('attachments',s=>{attachments=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()});
   sub('gasLog',s=>{gasLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('kpiSnap',s=>{kpiSnap=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.m||'').localeCompare(String(a.m||'')));renderSoon()});
+  if(window.ROLE==='admin'&&typeof linkSub==='function')linkSub();
 }
 /* الحضور: المدير بيشوف الكل، وأي حساب تاني بيقرأ سجله هو بس (الاستعلام نفسه مقصور على إيميله) */
 function attSub(){
@@ -113,6 +114,8 @@ const nextN=()=>(lastN=Math.max(lastN,...notices.map(n=>n.n))+1);
 const nextK=()=>(lastK=Math.max(+lastK||0,...purchases.map(p=>+p.k||0))+1);
 async function addNotice(o){
   const n=nextN(),d={n,ref:ref(n),status:'',...o};if(!d.prio)d.prio=autoPrio(d.dept,d.details);
-  notices.push({id:uid('n',n),...d});
-  await db.collection('notices').doc(uid('n',n)).set(d);
+  const id=uid('n',n);
+  notices.push({id,...d});
+  await db.collection('notices').doc(id).set(d);
+  return {id,...d};
 }

@@ -45,6 +45,25 @@ service cloud.firestore {
       allow create, update: if isAdmin() || (request.auth != null && request.resource.data.get('user', '') == email());
       allow delete: if isAdmin() || (request.auth != null && resource.data.get('user', '') == email());
     }
+    // البلاغات الواردة من رابط الإبلاغ العام (report.html):
+    // الرابط مفتوح – أي حد عنده الرابط ينشئ بلاغ، ومحدش يقدر يقرأ أو يسرد البلاغات غير المدير.
+    match /publicReports/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['dept','floor','loc','dev','details','reporter','photo','date','time','createdAt','did','ua','imported'])
+        && request.resource.data.dept is string && request.resource.data.dept.size() >= 2 && request.resource.data.dept.size() <= 80
+        && request.resource.data.details is string && request.resource.data.details.size() >= 5 && request.resource.data.details.size() <= 1200
+        && request.resource.data.reporter is string && request.resource.data.reporter.size() >= 2 && request.resource.data.reporter.size() <= 80
+        && request.resource.data.get('floor', '') is string && request.resource.data.get('floor', '').size() <= 40
+        && request.resource.data.get('loc', '') is string && request.resource.data.get('loc', '').size() <= 80
+        && request.resource.data.get('dev', '') is string && request.resource.data.get('dev', '').size() <= 120
+        && request.resource.data.get('photo', '') is string && request.resource.data.get('photo', '').size() <= 450000
+        && request.resource.data.get('date', '') is string && request.resource.data.get('date', '').size() <= 10
+        && request.resource.data.get('time', '') is string && request.resource.data.get('time', '').size() <= 5
+        && request.resource.data.get('did', '') is string && request.resource.data.get('did', '').size() <= 40
+        && request.resource.data.get('ua', '') is string && request.resource.data.get('ua', '').size() <= 140
+        && request.resource.data.get('imported', false) == false
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
     // باقي المجموعات: المدير كل شيء، والمستخدم المخصص حسب القوائم r (قراءة) و w (كتابة) المحفوظة في وثيقته
     // (الحضور مستثنى هنا لأنه له قاعدة خاصة فوق — عشان محدش يقرأ سجل حد تاني)
     match /{col}/{id} {
