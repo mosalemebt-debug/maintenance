@@ -51,6 +51,20 @@ async function fb(){
   return FB;
 }
 
+/* تنبيه على موبايل الصيانة لما يوصل بلاغ — عبر Cloudflare Worker، والتوكن جوه Cloudflare مش هنا */
+const NOTIFY_URL = 'https://maint-notify.mosalem-ebt.workers.dev/';
+const NOTIFY_CHATS = ['6766941744'];   /* زوّد هنا رقم أي حد تاني بيعمل /start للبوت */
+function notifyNew(){
+  try{
+    fetch(NOTIFY_URL, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body:JSON.stringify({ text:'بلاغ جديد في برنامج الصيانة', chat_ids:NOTIFY_CHATS }),
+      keepalive:true
+    }).catch(function(){});
+  }catch(e){}
+}
+
 /* بصمة الموبايل: بتستخدم في منع الإرسال المتكرر من نفس الجهاز */
 function did(){
   let v = ''; try{ v = localStorage.getItem('devid')||'' }catch(e){}
@@ -81,6 +95,7 @@ $('#frm').onsubmit = async ev => {
       ua:String(navigator.userAgent||'').slice(0,120), imported:false
     });
     try{ localStorage.setItem('repAt', String(Date.now())) }catch(e){}
+    notifyNew();
     $('#frm').style.display='none'; $('#done').style.display='block'; window.scrollTo(0,0);
   }catch(e){
     const m = String(e && e.code || e && e.message || e);
