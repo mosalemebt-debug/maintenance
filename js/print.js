@@ -60,17 +60,63 @@ function ntPage2(n){
   ${sec('التوقيعات',`<table class="f2 c g2"><tr><th>مسؤول الإخطار</th><th>ممثل الصيانة</th><th>مدير الصيانة</th><th>استلام القسم بعد الإصلاح</th></tr><tr>${'<td></td>'.repeat(4)}</tr></table>`)}
   </div>`;
 }
+/* الشكل الثالث: النموذج الورقي الرسمي (أبيض وأسود للطابعة) */
+function ntPage3(n){
+  const v=x=>esc(x==null?'':String(x));
+  const paper=['تم الاصلاح','لم يتم الاصلاح','غير قابل للاصلاح'];
+  const st=n.status||'';
+  const cur=st==='تم الإصلاح'?'تم الاصلاح':st==='غير قابل للإصلاح'?'غير قابل للاصلاح':(st?'لم يتم الاصلاح':'');
+  const opt=t=>`<span class="f3opt"><span class="f3tk">${cur===t?'✔':''}</span>${t}</span>`;
+  const line=(val,cls)=>`<div class="f3fl${cls?' '+cls:''}">${v(val)}</div>`;
+  return `<div class="prpage rtl nt3">
+  <table class="f3h"><tr>
+    <td class="f3hi">${logoImg(50)}</td>
+    <td class="f3ht"><b>مستشفى الابتسامة</b><br>al ebtesama hospital</td>
+  </tr></table>
+  <div class="f3t">اخطار صيانة</div>
+  <div class="f3secw"><span class="f3sec">اولا: بيانات العطل والمكان</span></div>
+  <div class="f3row">
+    <div class="f3f"><span class="f3lb">اسم مسئول الاخطار:</span><span class="f3ln">${v(n.reporter)}</span></div>
+    <div class="f3f"><span class="f3lb">القسم:</span><span class="f3ln">${v(n.dept)}${n.ref?'&nbsp;&nbsp;&nbsp;<b>'+v(n.ref)+'</b>':''}</span></div>
+  </div>
+  <div class="f3lb2">تفاصيل العطل :</div>
+  <div class="f3blk">${line(n.details)}${line('')}${line('')}</div>
+  <div class="f3row">
+    <div class="f3f"><span class="f3lb">التاريخ:</span><span class="f3ln">${fd(n.date)}</span></div>
+    <div class="f3f"><span class="f3lb">الوقت:</span><span class="f3ln">${v(n.time)}</span></div>
+  </div>
+  <div class="f3secw"><span class="f3sec">ثانيا: بيانات الاصلاح</span></div>
+  <div class="f3lb2">العطل بالتفصيل:</div>
+  <div class="f3blk">${line(n.action)}${line('')}${line('')}</div>
+  <div class="f3st"><span class="f3lb">الحالة :</span>${paper.map(opt).join('')}</div>
+  <div class="f3lb2">السبب عدم الاتمام او غير قابل ان وجد:</div>
+  <div class="f3blk">${line(n.cause||'')}${line('')}</div>
+  <div class="f3lb2">وقت الاصلاح</div>
+  <div class="f3row">
+    <div class="f3f"><span class="f3lb">من:</span><span class="f3ln">${v(n.time)}</span></div>
+    <div class="f3f"><span class="f3lb">الى:</span><span class="f3ln">${v(n.endtime)}</span></div>
+  </div>
+  <div class="f3row">
+    <div class="f3f"><span class="f3lb">تاريخ الاصلاح:</span><span class="f3ln">${fd(n.fixdate)}</span></div>
+    <div class="f3f"></div>
+  </div>
+  <div class="f3sig">
+    <div class="f3sg"><span class="f3lb">ممثل قسم الصيانة</span><div class="f3sl"></div></div>
+    <div class="f3sg"><span class="f3lb">مسئول الاخطار</span><div class="f3sl"></div></div>
+  </div>
+  </div>`;
+}
 /* معاينة إخطار أو أكتر: كل إخطار في صفحة */
-function ntStyle(v){localStorage.setItem('nt_style_v2',v);document.getElementById('prpages').innerHTML=ntList.map(v==='2'?ntPage2:ntPage).join('')}
+function ntStyle(v){localStorage.setItem('nt_style3',v);document.getElementById('prpages').innerHTML=ntList.map(v==='2'?ntPage2:v==='1'?ntPage:ntPage3).join('')}
 let ntList=[];
 function ntPreview(list){
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
   const title=list.length===1?'إخطار صيانة '+esc(list[0].ref):'إخطارات الصيانة ('+list.length+')';
   const name=(list.length===1?'إخطار_'+list[0].ref:'إخطارات_'+list.length)+'_'+ymd(new Date())+'.pdf';
-  o.innerHTML=`<div class="prtools"><b>${title} – معاينة قبل الطباعة</b><div class="row" style="margin-top:8px"><label>شكل التقرير<select id="nt_st" onchange="ntStyle(this.value)"><option value="2">المعتمد (أقسام ملونة)</option><option value="1">الكلاسيكي</option></select></label><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" id="nt_pdf">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
+  o.innerHTML=`<div class="prtools"><b>${title} – معاينة قبل الطباعة</b><div class="row" style="margin-top:8px"><label>شكل التقرير<select id="nt_st" onchange="ntStyle(this.value)"><option value="3">النموذج الورقي (أبيض وأسود)</option><option value="2">أقسام ملونة</option><option value="1">الكلاسيكي</option></select></label><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" id="nt_pdf">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div><div id="prpages"></div>`;
   document.body.appendChild(o);
-  ntList=list;const sv=localStorage.getItem('nt_style_v2')==='1'?'1':'2';o.querySelector('#nt_st').value=sv;ntStyle(sv);
+  ntList=list;const sv=localStorage.getItem('nt_style3')||'3';o.querySelector('#nt_st').value=sv;ntStyle(sv);
   o.querySelector('#nt_pdf').onclick=()=>ntPdf(name);
 }
 async function ntPdf(name){

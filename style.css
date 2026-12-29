@@ -202,3 +202,32 @@ mark{background:#ffe58a;padding:0 1px}
 .wkr.cur{border-color:#1b4f9c;background:#f3f7ff}
 .prpage .signimg{display:block;margin:0 auto;width:100%;height:auto;max-height:42px;object-fit:contain}
 .lk{background:#1f4e79;color:#fff;border-radius:8px;padding:0 5px;font-size:10px;margin-inline-start:4px;vertical-align:middle;white-space:nowrap}
+
+/* النموذج الورقي الرسمي لإخطار الصيانة */
+.prpage.nt3{font-family:Arial,Tahoma,sans-serif;font-size:12.5px;color:#000;background:#fff;padding:16px 20px;line-height:1.5}
+.nt3 table.f3h{border:0;margin:0 0 8px;width:100%;table-layout:fixed}
+.nt3 table.f3h td{border:0;padding:0;vertical-align:middle;background:transparent}
+.nt3 .f3hi{width:9%;text-align:right;vertical-align:middle;padding-left:10px}
+.nt3 .f3hi img{display:inline-block;vertical-align:middle}
+.nt3 .f3ht{width:91%;text-align:right;font-size:10.5px;line-height:1.35;vertical-align:middle}
+.nt3 .f3ht b{font-size:12.5px}
+.nt3 .f3num{display:inline-block;min-width:130px;padding:1px 22px;border:1.8px solid #000;border-radius:50%;font-size:20px;font-weight:800;text-align:center;line-height:1.75;letter-spacing:1px;white-space:nowrap}
+.nt3 .f3t{text-align:center;font-size:26px;font-weight:800;margin:18px 0 12px}
+.nt3 .f3secw{text-align:center;margin:20px 0 12px}
+.nt3 .f3sec{display:inline-block;border-bottom:1.8px solid #000;padding:0 8px 2px;font-weight:800;font-size:13.5px}
+.nt3 .f3row{display:flex;gap:34px;margin:13px 0}
+.nt3 .f3f{display:flex;align-items:flex-end;gap:6px;flex:1;min-width:0}
+.nt3 .f3lb{white-space:nowrap;font-weight:700}
+.nt3 .f3ln{flex:1 1 0;min-width:0;border-bottom:1.5px dotted #000;min-height:21px;padding:0 4px;font-weight:700}
+.nt3 .f3rf{font-weight:800;white-space:nowrap}
+.nt3 .f3lb2{font-weight:700;margin:8px 0 3px}
+.nt3 .f3blk{margin:2px 0 8px}
+.nt3 .f3fl{border-bottom:1.5px dotted #000;min-height:31px;padding:2px 4px;font-weight:700;line-height:27px;white-space:pre-wrap;word-break:break-word}
+.nt3 .f3st{display:flex;align-items:center;gap:34px;margin:17px 0 8px;flex-wrap:wrap}
+.nt3 .f3opt{font-weight:700;white-space:nowrap}
+.nt3 .f3tk{display:inline-block;min-width:18px;font-weight:800}
+.nt3 .f3sig{display:flex;gap:70px;margin-top:110px}
+.nt3 .f3sg{flex:1}
+.nt3 .f3sg .f3lb{display:block;margin-bottom:3px}
+.nt3 .f3sl{border-bottom:1.5px dotted #000;height:42px}
+@media print{#prpages .prpage.nt3{padding:0 2px}}
