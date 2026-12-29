@@ -239,14 +239,14 @@ async function pmRunSave(id,due){
 /* ================= ملء الخطة كمنفّذة (بأثر رجعي) ================= */
 const PM_BF_FROM=y=>String(+y||new Date().getFullYear())+'-01-01';   /* بداية السنة المختارة — الملء بيبدأ منها دايماً */
 const pmBfInfo=()=>(settings&&settings.pmBackfill)||null;
-/* حالة شاشة الملء: الفترة + النطاق + النتيجة + المنفّذ */
-let pmBf={year:new Date().getFullYear(),from:'',to:'',scope:'all',sys:{},pick:{},res:'تم',tech:'auto',techName:'',note:'',q:'',scroll:0};
-function pmBfDefaults(){
+/* حالة شاشة الملء: التاريخين + النماذج + النتيجة + المنفّذ */
+let pmBf={year:new Date().getFullYear(),from:'',to:'',formsMode:'all',forms:{},res:'تم',tech:'auto',techName:'',note:'',scroll:0};
+function pmBfDefaults(reset){
   const y=+pmBf.year||new Date().getFullYear(),cur=new Date().getFullYear();
-  pmBf.from=PM_BF_FROM(y);
+  /* «من تاريخ» بقى بيحدده المستخدم — مايتغيّرش غير لو فاضي أو مطلوب تصفير */
+  if(reset||!pmBf.from)pmBf.from=PM_BF_FROM(y);
   /* النهاية الافتراضية: النهاردة لو السنة الحالية، وإلا آخر السنة المختارة */
-  if(!pmBf.to||String(pmBf.to).slice(0,4)!==String(y))pmBf.to=(y===cur?pmToday():y+'-12-31');
-  if(pmBf.to<pmBf.from)pmBf.to=y+'-12-31';
+  if(reset||!pmBf.to||String(pmBf.to).slice(0,4)!==String(y))pmBf.to=(y===cur?pmToday():y+'-12-31');
 }
 /* اختيار السنة قبل الملء: شاشة صغيرة، الافتراضي السنة الحالية */
 function pmBfYearDlg(){
@@ -257,7 +257,7 @@ function pmBfYearDlg(){
   const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:14px';
   d.innerHTML=`<div class="card" style="max-width:420px;margin:40px auto">
   <b>ملء كل الخطط — اختار السنة</b>
-  <div class="msg" style="margin:6px 0">الملء بيبدأ من ١ يناير من السنة اللي تختارها، وبيسجل التنفيذ عند كل استحقاق جوه السنة دي.</div>
+  <div class="msg" style="margin:6px 0">الملء بيبدأ من ١ يناير من السنة اللي تختارها (وتقدر تغيّر التاريخين من جوه الشاشة)، وبيسجل التنفيذ عند كل استحقاق جوه الفترة.</div>
   <label style="margin-top:8px">السنة<select id="bfy" onchange="pmBf.year=+this.value">${years.map(y=>`<option value="${y}" ${y===y0?'selected':''}>${y}</option>`).join('')}</select></label>
   <div class="row" style="margin-top:12px;justify-content:flex-end">
     <button class="btn" onclick="pmBfYearGo()">متابعة</button>
@@ -268,8 +268,7 @@ function pmBfYearDlg(){
 function pmBfYearGo(){
   const el=document.getElementById('bfy');
   pmBf.year=+((el&&el.value)||pmBf.year)||new Date().getFullYear();
-  pmBf.from='';pmBf.to='';
-  pmBfDefaults();
+  pmBfDefaults(true);
   const d=document.getElementById('mdb');if(d)d.remove();
   pmBfDlg();
 }
@@ -277,7 +276,7 @@ function pmBfYearGo(){
 function pmBfSetYear(v){
   pmBfRead();
   pmBf.year=+v||new Date().getFullYear();
-  pmBf.from='';pmBf.to='';pmBfDefaults();
+  pmBfDefaults(true);
   const d=document.getElementById('mdb');if(d)d.remove();
   pmBfDlg();
 }
@@ -408,21 +407,41 @@ async function pmTechApply(){
 }
 /* بنود الخطة النشطة اللي عليها الملء */
 function pmBfTasks(){return tasks.filter(t=>t.active!==false&&t.status!=='موقوف')}
-const pmBfSysList=()=>[...new Set(pmBfTasks().map(t=>String(t.system||'')))].sort();
+/* النموذج اللي البند بيتطبع فيه — بنفس قاعدة الطباعة (عائلة النظام + الدورية) */
+function pmBfFormOf(t){
+  try{
+    const fam=ebtFamily(t.system);let f=pmfFormFor(fam,t.freq);
+    if(!f&&fam==='حريق')f=pmfFormFire(t.freq);
+    return f||null;
+  }catch(e){return null}
+}
+/* كل النماذج اللي ليها بنود نشطة، بعدد بنودها */
+function pmBfFormsList(){
+  const m={},out=[];
+  pmBfTasks().forEach(t=>{
+    const f=pmBfFormOf(t),id=f?String(f.id):'';
+    if(!m[id]){m[id]={id,name:f?String(f.name):'بدون نموذج',cad:f?String(pmFormCad(f)||f.cad||''):String(t.freq||''),code:f?String(pmFormCode(f)||f.code||''):'',n:0};out.push(m[id])}
+    m[id].n++;
+  });
+  const rk=c=>{const i=FREQ.indexOf(String(c||''));return i<0?9:i};
+  return out.sort((a,b)=>rk(a.cad)-rk(b.cad)||String(a.name).localeCompare(String(b.name),'ar'));
+}
+/* النطاق: كل النماذج، أو النماذج اللي علّم عليها بس */
 function pmBfScope(){
   const all=pmBfTasks();
-  if(pmBf.scope==='sys'){const ch=pmBfSysList().filter((s,i)=>pmBf.sys[s]);return ch.length?all.filter(t=>ch.includes(String(t.system||''))):[]}
-  if(pmBf.scope==='pick'){const ch=Object.keys(pmBf.pick).filter(k=>pmBf.pick[k]);return ch.length?all.filter(t=>ch.includes(String(t.id))):[]}
-  return all;
+  if(pmBf.formsMode!=='pick')return all;
+  const ch=Object.keys(pmBf.forms||{}).filter(k=>pmBf.forms[k]);
+  if(!ch.length)return [];
+  return all.filter(t=>{const f=pmBfFormOf(t);return ch.indexOf(f?String(f.id):'')>=0});
 }
 /* استحقاقات كل بند في الفترة من/إلى — بنفس دورية البند، ومتخطي اللي عنده تنفيذ مسجل في نفس الدورة */
-function pmBfPlan(from,to){
+function pmBfPlan(from,to,list){
   const f=String(from||pmBf.from||'').slice(0,10),g=String(to||pmBf.to||'').slice(0,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(f)||!/^\d{4}-\d{2}-\d{2}$/.test(g)||f>g)return[];
   const done={};
   taskRuns.forEach(r=>{if(!r.taskId)return;const k=String(r.doneAt||r.due||'').slice(0,10);if(!k)return;(done[r.taskId]=done[r.taskId]||[]).push(k)});
   const out=[];
-  pmBfScope().forEach(t=>{
+  (list||pmBfScope()).forEach(t=>{
     /* الملء بيبدأ دايماً من أول السنة (أو من تاريخ البداية المحدد) لكل بند */
     let d=f;
     const have=done[t.id]||[];
@@ -676,60 +695,77 @@ function pmBfRead(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:null};
   const f=g('bf_from');if(f!==null)pmBf.from=f;
   const t=g('bf_to');if(t!==null)pmBf.to=t;
-  pmBf.scope='all';
   const r=g('bf_res');if(r)pmBf.res=r;
   const h=g('bf_tech');if(h)pmBf.tech=h;
   const n=g('bf_name');if(n!==null)pmBf.techName=n;
   const no=g('bf_note');if(no!==null)pmBf.note=no;
-  const q=g('bf_q');if(q!==null)pmBf.q=q;
   const l=document.getElementById('bf_list');if(l)pmBf.scroll=l.scrollTop;
 }
 function pmBfRedraw(){pmBfRead();const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg()}
 function pmBfQuick(k){
   pmBfRead();
-  const t=pmToday(),x=new Date(t+'T12:00:00');
-  if(k==='today')pmBf.to=t;
-  else if(k==='yearEnd')pmBf.to=String(+pmBf.year||new Date().getFullYear())+'-12-31';
+  const t=pmToday(),y=+pmBf.year||new Date().getFullYear();
+  if(k==='yearStart')pmBf.from=PM_BF_FROM(y);
+  else if(k==='monthStart')pmBf.from=t.slice(0,8)+'01';
+  else if(k==='today')pmBf.to=t;
+  else if(k==='yearEnd')pmBf.to=y+'-12-31';
   const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg();
 }
-function pmBfSysRows(){
-  const L=pmBfSysList();
-  return L.map(s=>{
-    const n=pmBfTasks().filter(t=>String(t.system||'')===s).length;
-    return `<tr><td class="l">${esc(s||'—')}</td><td>${n}</td><td><input type="checkbox" data-s="${esc(s)}" ${pmBf.sys[s]?'checked':''} onchange="pmBf.sys[this.dataset.s]=this.checked;pmBfRedraw()"></td></tr>`;
-  }).join('');
+function pmBfSetMode(m){
+  pmBfRead();pmBf.formsMode=(m==='pick'?'pick':'all');
+  const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg();
 }
-function pmBfItemRows(){
-  const q=String(pmBf.q||'').toLowerCase();
-  const L=pmBfTasks().filter(t=>!q||[t.code,t.task,t.system].some(x=>String(x||'').toLowerCase().includes(q))).slice(0,400);
-  return L.map(t=>`<tr><td class="l" style="font-size:12px">${esc(t.code||'')}</td><td class="l" style="font-size:12px">${esc(t.task||'')}</td><td style="font-size:12px">${esc(t.system||'')}</td><td style="font-size:12px">${esc(t.freq||'')}</td><td><input type="checkbox" data-id="${esc(t.id)}" ${pmBf.pick[t.id]?'checked':''} onchange="pmBf.pick[this.dataset.id]=this.checked;pmBfRedraw()"></td></tr>`).join('');
+function pmBfAllForms(on){
+  pmBfRead();pmBf.formsMode='pick';
+  pmBfFormsList().forEach(x=>{pmBf.forms[x.id]=!!on});
+  const d=document.getElementById('mdb');if(d)d.remove();pmBfDlg();
 }
 function pmBfDlg(){
   if(!(window.isAdminEmail&&window.isAdminEmail(window.USER_EMAIL))){alert('الملء الجماعي متاح لحساب مدير الصيانة بس');return}
   pmBfDefaults();
   const plan=pmBfPlan(),st=pmBfStats(plan);
+  const planAll=pmBfPlan(pmBf.from,pmBf.to,pmBfTasks());
   const okD=/^\d{4}-\d{2}-\d{2}$/.test(pmBf.from)&&/^\d{4}-\d{2}-\d{2}$/.test(pmBf.to)&&pmBf.from<=pmBf.to;
-  const scope=pmBf.scope;
-  const prev=plan.slice(0,200).map(({t,d})=>`<tr><td dir="ltr" style="white-space:nowrap;font-size:12px">${esc(d)}</td><td style="font-size:12px;white-space:nowrap">${esc(t.code||'')}</td><td class="l" style="font-size:12px">${esc(t.task||'')}</td><td style="font-size:12px">${esc(t.system||'')}</td><td style="font-size:12px">${esc(pmBfBy(t,d)||'—')}</td><td style="font-size:12px">${esc(pmBf.res)}</td></tr>`).join('');
-  const sysTbl=st.sys.map(x=>`<tr><td class="l">${esc(x.system)}</td><td>${x.items}</td><td><b>${x.n}</b></td><td dir="ltr" style="font-size:11px">${esc(x.first)} → ${esc(x.last)}</td></tr>`).join('');
+  const pick=pmBf.formsMode==='pick';
+  const picked=Object.keys(pmBf.forms||{}).filter(k=>pmBf.forms[k]);
+  const FL=pmBfFormsList();
+  const fcnt={};planAll.forEach(x=>{const f=pmBfFormOf(x.t),k=f?String(f.id):'';fcnt[k]=(fcnt[k]||0)+1});
+  const frows=FL.map(x=>`<tr><td class="l" style="font-size:12px">${esc(x.name)}</td><td style="font-size:11px">${esc(x.cad||'—')}</td><td dir="ltr" style="font-size:11px">${esc(x.code||'—')}</td><td>${x.n}</td><td><b>${fcnt[x.id]||0}</b></td><td>${pick?`<input type="checkbox" data-f="${esc(x.id)}" ${pmBf.forms[x.id]?'checked':''} onchange="pmBf.forms[this.dataset.f]=this.checked;pmBfRedraw()">`:'<span class="msg">—</span>'}</td></tr>`).join('');
+  const nForms=new Set(plan.map(x=>{const f=pmBfFormOf(x.t);return f?String(f.id):''})).size;
+  const prev=plan.slice(0,200).map(({t,d})=>{const f=pmBfFormOf(t);return `<tr><td dir="ltr" style="white-space:nowrap;font-size:12px">${esc(d)}</td><td style="font-size:12px;white-space:nowrap">${esc(t.code||'')}</td><td class="l" style="font-size:12px">${esc(t.task||'')}</td><td style="font-size:12px">${esc(t.system||'')}</td><td style="font-size:11px">${esc(f?String(f.name):'—')}</td><td style="font-size:12px">${esc(pmBfBy(t,d)||'—')}</td><td style="font-size:12px">${esc(pmBf.res)}</td></tr>`}).join('');
   const techSel=pmBf.tech==='name'
     ? `<label>اسم المنفّذ<input id="bf_name" data-keep="1" value="${esc(pmBf.techName)}" placeholder="اكتب اسم الفني" onchange="pmBf.techName=this.value"></label>`
     : '';
+  const years=(()=>{const cur=new Date().getFullYear(),y0=+pmBf.year||cur,L=[];for(let y=cur-2;y<=cur+2;y++)L.push(y);if(!L.includes(y0))L.push(y0);return L})();
+  const scopeTxt=pick?(picked.length?('نماذج مختارة: '+picked.map(k=>{const f=FL.find(x=>x.id===k);return f?String(f.name):k}).join('، ')):'مفيش نماذج مختارة'):'كل النماذج';
   const d=document.createElement('div');d.id='mdb';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:14px';
   d.innerHTML=`<div class="card" style="max-width:940px;margin:10px auto">
-  <b>ملء كل الخطط كمنفّذة (بأثر رجعي)</b>
-  <div class="msg" style="margin:6px 0">الملء بيبدأ من <b>١ يناير ${+pmBf.year||new Date().getFullYear()}</b> لحد التاريخ اللي تختاره، لكل بنود الخطة النشطة، وبتسجيل تنفيذ عند كل استحقاق بدورية البند نفسه. الاستحقاق اللي عنده تنفيذ مسجل بالفعل في نفس الدورة بيتخطى.</div>
+  <b>ملء الخطة كمنفّذة (بأثر رجعي)</b>
+  <div class="msg" style="margin:6px 0">حدّد <b>تاريخ الملء</b> اللي انت عايزه (من تاريخ → إلى تاريخ)، واختار <b>كل النماذج</b> أو <b>نماذج معيّنة</b> من الجدول. كل بند بيتسجل عند استحقاقه بدورية نفسه جوه الفترة، والاستحقاق اللي عنده تنفيذ مسجل في نفس الدورة بيتخطى.</div>
 
-  <div class="grid" style="margin-top:8px">
-    <label>السنة<select id="bf_year" onchange="pmBfSetYear(this.value)">${(()=>{const cur=new Date().getFullYear(),y0=+pmBf.year||cur,L=[];for(let y=cur-2;y<=cur+2;y++)L.push(y);if(!L.includes(y0))L.push(y0);return L.map(y=>`<option value="${y}" ${y===y0?'selected':''}>${y}</option>`).join('')})()}</select></label>
+  <b style="display:block;margin-top:10px">تاريخ الملء</b>
+  <div class="grid" style="margin-top:6px">
+    <label>من تاريخ<input id="bf_from" type="date" value="${esc(pmBf.from)}" onchange="pmBf.from=this.value;pmBfRedraw()"></label>
     <label>إلى تاريخ<input id="bf_to" type="date" value="${esc(pmBf.to)}" onchange="pmBf.to=this.value;pmBfRedraw()"></label>
-    <div class="k"><b>${esc(pmBf.from)}</b>البداية (أول السنة)</div>
+    <label>السنة<select id="bf_year" onchange="pmBfSetYear(this.value)">${years.map(y=>`<option value="${y}" ${y===+pmBf.year?'selected':''}>${y}</option>`).join('')}</select></label>
   </div>
-  <div class="row" style="margin-top:6px;gap:6px">
+  <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">
+    <button class="btn sm alt" onclick="pmBfQuick('yearStart')">من أول السنة</button>
+    <button class="btn sm alt" onclick="pmBfQuick('monthStart')">من أول الشهر</button>
     <button class="btn sm alt" onclick="pmBfQuick('today')">لحد النهاردة</button>
     <button class="btn sm alt" onclick="pmBfQuick('yearEnd')">لحد آخر السنة</button>
   </div>
-  ${okD?'':`<div class="s-bad" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">تاريخ النهاية لازم يكون بعد بداية السنة.</div>`}
+  ${okD?'':`<div class="s-bad" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">تاريخ النهاية لازم يكون بعد تاريخ البداية.</div>`}
+
+  <b style="display:block;margin-top:12px">النماذج اللي هتتملي</b>
+  <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">
+    <button class="btn sm ${pick?'alt':''}" onclick="pmBfSetMode('all')">كل النماذج</button>
+    <button class="btn sm ${pick?'':'alt'}" onclick="pmBfSetMode('pick')">نماذج معيّنة</button>
+    ${pick?`<button class="btn sm alt" onclick="pmBfAllForms(true)">تحديد الكل</button><button class="btn sm alt" onclick="pmBfAllForms(false)">مسح التحديد</button>`:''}
+  </div>
+  <div class="msg" style="margin-top:4px">النطاق الحالي: <b>${esc(scopeTxt)}</b></div>
+  ${pick&&!picked.length?`<div class="s-warn" style="padding:8px;border-radius:8px;margin-top:6px;font-size:13px">علّم على نموذج واحد على الأقل من الجدول تحت.</div>`:''}
+  <div class="wrap" style="margin-top:6px;max-height:230px;overflow:auto"><table><tr><th>النموذج</th><th>الدورية</th><th>الكود</th><th>بنود</th><th>تنفيذات في الفترة</th><th>اختيار</th></tr>${frows||'<tr><td colspan="6">مفيش بنود نشطة</td></tr>'}</table></div>
 
   <div class="grid" style="margin-top:10px">
     <label>النتيجة<select id="bf_res" onchange="pmBf.res=this.value;pmBfRedraw()">
@@ -748,27 +784,26 @@ function pmBfDlg(){
   <div class="grid" style="margin-top:10px">
     <div class="k"><b>${st.count}</b>تنفيذ هيتسجل</div>
     <div class="k"><b>${st.items}</b>بند داخل الملء</div>
+    <div class="k"><b>${nForms}</b>نموذج</div>
     <div class="k"><b>${plan.length?fd(plan[0].d):'—'}</b>أول تاريخ</div>
     <div class="k"><b>${plan.length?fd(plan[plan.length-1].d):'—'}</b>آخر تاريخ</div>
   </div>
   ${pmBf.res==='لم يتم'?`<div class="s-warn" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">النتيجة «لم يتم» مش بتتحسب كإنجاز، فالبند هيفضل مستحق.</div>`:''}
   ${st.count>3000?`<div class="s-warn" style="padding:8px;border-radius:8px;margin-top:8px;font-size:13px">العدد كبير (${st.count}). التسجيل بيمشي على دفعات والنسخة الاحتياطية بتتنزل الأول.</div>`:''}
 
-  ${sysTbl?`<div class="wrap" style="margin-top:10px;max-height:180px;overflow:auto"><table><tr><th>النظام</th><th>بنود</th><th>تنفيذات</th><th>الفترة</th></tr>${sysTbl}</table></div>`:''}
-
   <b style="display:block;margin-top:12px">معاينة اللي هيتكتب</b>
   <div class="msg">أول ${Math.min(200,plan.length)} سطر من ${st.count} — تاريخ التنفيذ = تاريخ استحقاق البند.</div>
   <div class="wrap" style="max-height:260px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px">
-  <table><tr><th>تاريخ التنفيذ</th><th>الكود</th><th>البند</th><th>النظام</th><th>المنفّذ</th><th>النتيجة</th></tr>${prev||'<tr><td colspan="6">مفيش تنفيذات في الفترة أو النطاق المختار</td></tr>'}</table></div>
+  <table><tr><th>تاريخ التنفيذ</th><th>الكود</th><th>البند</th><th>النظام</th><th>النموذج</th><th>المنفّذ</th><th>النتيجة</th></tr>${prev||'<tr><td colspan="7">مفيش تنفيذات في الفترة أو النطاق المختار</td></tr>'}</table></div>
 
   <div class="s-warn" style="padding:8px;border-radius:8px;margin-top:10px;font-size:13px">كل تنفيذ هيترقّم في السجل بأنه <b>تسجيل بأثر رجعي — دفعة واحدة</b>، وقبل أي كتابة بتتنزل نسخة احتياطية كاملة، وتقدر تتراجع عن الدفعة كلها.</div>
   <div class="row" style="margin-top:10px;justify-content:flex-end;flex-wrap:wrap">
-    <button class="btn" ${st.count?'':'disabled'} onclick="pmBfRun()">${st.count?'ملء كل الخطط ('+st.count+' تنفيذ)':'مفيش حاجة تتسجل'}</button>
+    <button class="btn" ${st.count?'':'disabled'} onclick="pmBfRun()">${st.count?'تسجيل '+st.count+' تنفيذ':'مفيش حاجة تتسجل'}</button>
     <button class="btn alt" onclick="document.getElementById('mdb').remove()">إلغاء</button>
   </div></div>`;
   document.body.appendChild(d);
-  const l=document.getElementById('bf_list');if(l&&pmBf.scroll)l.scrollTop=pmBf.scroll;
 }
+
 async function pmBfRun(){
   pmBfRead();
   const plan=pmBfPlan();
@@ -781,7 +816,10 @@ async function pmBfRun(){
   }catch(e){alert('مش هينفع نكمل من غير نسخة احتياطية: '+(e&&e.message||e));return}
   const batch='bf'+Date.now();
   const res=pmBf.res||'تم';
-  const note='⏪ تسجيل بأثر رجعي — دفعة واحدة (ملء الخطة من '+pmBf.from+' إلى '+pmBf.to+')'+(String(pmBf.note||'').trim()?' — '+String(pmBf.note).trim():'');
+  const pickNow=pmBf.formsMode==='pick';
+  const pickNames=Object.keys(pmBf.forms||{}).filter(k=>pmBf.forms[k]).map(k=>{const f=pmBfFormsList().find(x=>x.id===k);return f?String(f.name):k});
+  const scopeTxt=pickNow?('نماذج مختارة ('+pickNames.length+'): '+pickNames.slice(0,4).join('، ')+(pickNames.length>4?' وغيرها':'')):'كل النماذج';
+  const note='⏪ تسجيل بأثر رجعي — دفعة واحدة (ملء الخطة من '+pmBf.from+' إلى '+pmBf.to+' — '+scopeTxt+')'+(String(pmBf.note||'').trim()?' — '+String(pmBf.note).trim():'');
   const box=document.getElementById('mdb');
   if(box){const r=box.querySelector('.row:last-of-type');if(r)r.innerHTML='<span class="msg" id="bfp">جاري التسجيل… 0 / '+plan.length+'</span>'}
   let done=0;
@@ -799,11 +837,11 @@ async function pmBfRun(){
     const p=document.getElementById('bfp');if(p)p.textContent='جاري التسجيل… '+done+' / '+plan.length;
   }
   window.NOLOG=false;
-  const rec={batch,from:pmBf.from,to:pmBf.to,count:plan.length,tasks:new Set(plan.map(x=>x.t.id)).size,result:res,tech:pmBf.tech==='name'?String(pmBf.techName||'').trim():'auto',scope:pmBf.scope,at:new Date().toISOString(),by:window.USER_EMAIL||''};
+  const rec={batch,from:pmBf.from,to:pmBf.to,count:plan.length,tasks:new Set(plan.map(x=>x.t.id)).size,result:res,tech:pmBf.tech==='name'?String(pmBf.techName||'').trim():'auto',formsMode:pmBf.formsMode,forms:pickNow?pickNames:[],at:new Date().toISOString(),by:window.USER_EMAIL||''};
   await saveSet('pmBackfill',rec);
   const hist=pmBfBatches();hist.push(rec);
   await saveSet('pmBackfills',{list:hist.slice(-40)});
-  pmBfAudit('ملء بأثر رجعي','ملء الخطة كمنفّذة: '+plan.length+' تنفيذ من '+pmBf.from+' إلى '+pmBf.to+' ('+rec.tasks+' بند، نتيجة '+res+') — الدفعة '+batch);
+  pmBfAudit('ملء بأثر رجعي','ملء الخطة كمنفّذة: '+plan.length+' تنفيذ من '+pmBf.from+' إلى '+pmBf.to+' ('+rec.tasks+' بند، '+scopeTxt+'، نتيجة '+res+') — الدفعة '+batch);
   const b=document.getElementById('mdb');if(b)b.remove();
   toast('تم تسجيل '+plan.length+' تنفيذ ✓');render();
 }
@@ -833,10 +871,10 @@ function pmBfCard(){
   const live=bf&&bf.batch;
   if(live){
     const n=taskRuns.filter(r=>r.bf===bf.batch).length;
-    return `<div class="card"><b>ملء الخطة كمنفّذة — مسجل</b><div class="msg">آخر دفعة: ${n} تنفيذ بأثر رجعي للفترة ${fd(bf.from)} → ${fd(bf.to)} بتاريخ ${fd(String(bf.at||'').slice(0,10))}${bf.by?' بواسطة '+esc(bf.by):''}${bf.result?' · النتيجة '+esc(bf.result):''}. كل تنفيذ منها متعلم في السجل إنه «تسجيل بأثر رجعي — دفعة واحدة».</div>
+    return `<div class="card"><b>ملء الخطة كمنفّذة — مسجل</b><div class="msg">آخر دفعة: ${n} تنفيذ بأثر رجعي للفترة ${fd(bf.from)} → ${fd(bf.to)} بتاريخ ${fd(String(bf.at||'').slice(0,10))}${bf.by?' بواسطة '+esc(bf.by):''}${bf.result?' · النتيجة '+esc(bf.result):''}${bf.forms&&bf.forms.length?' · النماذج: '+esc(bf.forms.slice(0,3).join('، '))+(bf.forms.length>3?' وغيرها':''):' · كل النماذج'}. كل تنفيذ منها متعلم في السجل إنه «تسجيل بأثر رجعي — دفعة واحدة».</div>
     <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn alt" onclick="pmBfYearDlg()">ملء فترة تانية</button>${PM_TECHS_ON?'<button class="btn alt" onclick="pmTechApply()">تطبيق أسماء الفنيين على التنفيذات دي</button>':''}<button class="btn alt" style="background:#b42318;color:#fff" onclick="pmBfUndo()">تراجع عن آخر دفعة (حذف ${n} تنفيذ)</button></div></div>`;
   }
-  return `<div class="card"><b>ملء الخطة كمنفّذة (بأثر رجعي)</b><div class="msg">تسجيل بنود الخطة النشطة كمنفّذة في فترة تختارها أنت (من تاريخ → إلى تاريخ)، مع اختيار الأنظمة أو البنود والنتيجة والمنفّذ. بتاخد نسخة احتياطية الأول وبتوريك معاينة كل سطر قبل أي كتابة، وتقدر تتراجع عن الدفعة كلها.</div>
+  return `<div class="card"><b>ملء الخطة كمنفّذة (بأثر رجعي)</b><div class="msg">تسجيل بنود الخطة كمنفّذة في تاريخ تختاره أنت (من تاريخ → إلى تاريخ)، مع اختيار كل النماذج أو نماذج معيّنة، والنتيجة والمنفّذ. بتاخد نسخة احتياطية الأول وبتوريك معاينة كل سطر قبل أي كتابة، وتقدر تتراجع عن الدفعة كلها.</div>
   <div class="row" style="margin-top:8px"><button class="btn alt" onclick="pmBfYearDlg()">فتح شاشة الملء</button></div></div>`;
 }
 function pmHistory(id){
