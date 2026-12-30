@@ -107,6 +107,25 @@ function pmCss(){
   table.ebt-t td.sg{font-size:8.5px;line-height:1.25;white-space:normal;overflow-wrap:break-word;padding:0 1px}
   table.ebt-t td.sgm{font-size:7.5px;line-height:1.15}
   .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
+  /* ورقة المرور اليومي الفاضية — صفحة واحدة */
+  .prpage.ebt.rdb.pmA4.pmP{height:1047px}
+  .prpage.ebt.rdb .ebt-strip.rdh{text-align:center;padding:3px 8px}
+  .prpage.ebt.rdb .ebt-strip.rdh .hn{margin:0}
+  .prpage.ebt.rdb .ebt-cardt .l1{font-size:15px}
+  .prpage.ebt.rdb .ebt-cardt .l2{font-size:9.5px}
+  table.ebt-hdr{width:100%;border-collapse:collapse}
+  table.ebt-hdr td{border:1px solid #1f4e79;border-top:0;font-size:8.5px;padding:1px 5px;text-align:right;height:5.4mm;white-space:nowrap}
+  table.ebt-hdr td .ln{display:inline-block;min-width:34mm;border-bottom:1px dotted #000}
+  table.ebt-t.rdt th{padding:0 2px;font-size:8px;height:5mm;line-height:1.15}
+  table.ebt-t.rdt td{padding:0 2px}
+  table.ebt-t.rdt tr.rdr td{font-size:7px;line-height:1}
+  table.ebt-t.rdt td.rdi{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:7px;padding:0 3px}
+  table.ebt-t.rdt tr.rdf td{background:#e8eef5;font-weight:700;font-size:7.5px;text-align:right;padding:0 4px}
+  table.ebt-t.rdt tr.rdnote td{font-size:8px;font-weight:700;background:#fff}
+  .rdleg{font-size:8px;padding:1mm 2mm;border:1px solid #1f4e79;border-top:0;text-align:right;line-height:1.4}
+  .rdleg .lg{white-space:nowrap}
+  .rdleg .mk{display:inline-block;font-weight:700;direction:ltr;unicode-bidi:isolate;margin:0 1px}
+  .rdsig{display:flex;justify-content:space-between;gap:10mm;padding:3mm 4mm;border:1px solid #1f4e79;border-top:0;font-size:9px}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
   .ebt-notes span:first-child{border-inline-end:1px solid #1f4e79}
@@ -206,6 +225,8 @@ function pmFillCss(land){
    +'.prtools{display:none}#prpages{height:100%}'
    +'#prpages .prpage.ebt{width:100%!important;height:100%!important;margin:0!important;padding:0;box-sizing:border-box;break-after:page}'
    +'#prpages .prpage.ebt.rd{width:748px!important;height:1070px!important}'
+   +'@page rdb{size:A4 portrait;margin:10mm}'
+   +'#prpages .prpage.ebt.rdb{page:rdb!important;width:718px!important;height:1047px!important}'
    +'#prpages .prpage.ebt:last-child{break-after:auto}'
    +'.prpage.ebt table.ebt-t thead{display:table-header-group}}';
 }
@@ -221,9 +242,10 @@ async function pmPrintPdf(){
   const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
   const land=cv.width>cv.height;
   const doc=new jsPDF({orientation:land?'l':'p',unit:'pt',format:'a4'});
-  const W=doc.internal.pageSize.getWidth()-20,H=doc.internal.pageSize.getHeight()-20;
+  const m=el.classList.contains('rdb')?28.35:10;
+  const W=doc.internal.pageSize.getWidth()-2*m,H=doc.internal.pageSize.getHeight()-2*m;
   let w=W,h=cv.height*W/cv.width;if(h>H){w=W*H/h;h=H}
-  doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',10,10,w,h);
+  doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',m+(W-w)/2,m+(H-h)/2,w,h);
   dl('نموذج_'+(el.dataset.code||'PM')+'.pdf',doc.output('arraybuffer'));
 }
 
@@ -657,13 +679,13 @@ function pmmCard(){
 function pmFitPages(fill){
   const pages=document.querySelectorAll('#prpages .prpage');
   for(const p of pages){
-    const land=p.classList.contains('pl'),max=(land?198:285)*96/25.4;
+    const land=p.classList.contains('pl'),rdb=p.classList.contains('rdb'),max=(rdb?277:(land?198:285))*96/25.4;
     if(fill){
       const rd=p.classList.contains('rd');
       p.classList.add('pmA4');p.classList.remove('pmP','pmL');
       if(!rd)p.classList.add(land?'pmL':'pmP');
     }else{p.classList.remove('pmA4','pmP','pmL')}
-    p.style.width=(land?'1077px':'748px');
+    p.style.width=(rdb?'718px':land?'1077px':'748px');
     const doc=p.querySelector('.ebt-doc')||p,tb=p.querySelector('table.ebt-t');
     const rows=[...p.querySelectorAll('tr[style*="height"]')];
     rows.forEach(tr=>{const m=/height:\s*(\d+)px/.exec(tr.getAttribute('style')||'');const b=+(tr.getAttribute('data-h')||(m?m[1]:0))||0;tr.setAttribute('data-h',b);tr.style.height=b+'px'});
@@ -701,6 +723,8 @@ function pmDoPrintAll(){
      +'#prpages .prpage.ebt.pmL{page:land;width:1077px!important;height:748px!important}'
      +'#prpages .prpage.ebt.pmP{page:port;width:748px!important;height:1077px!important}'
      +'#prpages .prpage.ebt.rd{page:port;width:748px!important;height:1070px!important}'
+     +'@page rdb{size:A4 portrait;margin:10mm}'
+     +'#prpages .prpage.ebt.rdb{page:rdb!important;width:718px!important;height:1047px!important}'
      +'#prpages .prpage.ebt:last-child{break-after:auto}'
      +'.prpage.ebt table.ebt-t thead{display:table-header-group}}';
   document.head.appendChild(s);window.print();setTimeout(()=>{const x=document.getElementById('ebt_pg');if(x)x.remove()},1500);
@@ -716,9 +740,10 @@ async function pmPrintPdfAll(){
     const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
     if(!doc)doc=new jsPDF({orientation:land?'l':'p',unit:'pt',format:'a4'});
     else doc.addPage('a4',land?'l':'p');
-    const W=doc.internal.pageSize.getWidth()-20,H=doc.internal.pageSize.getHeight()-20;
+    const m=el.classList.contains('rdb')?28.35:10;
+    const W=doc.internal.pageSize.getWidth()-2*m,H=doc.internal.pageSize.getHeight()-2*m;
     let w=W,h=cv.height*W/cv.width;if(h>H){w=W*H/h;h=H}
-    doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',10,10,w,h);
+    doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',m+(W-w)/2,m+(H-h)/2,w,h);
   }
   dl('نماذج_الأسبوع_'+ymd(new Date())+'.pdf',doc.output('arraybuffer'));
 }

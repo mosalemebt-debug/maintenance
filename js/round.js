@@ -33,7 +33,7 @@ function roundTable(d,withOpen){
   const bad=Object.values(fullMarks(d)).filter(x=>x==='✗').length;
   const stTxt=d.dirty?'⚠ تعديلات غير محفوظة':(d.saved&&withOpen)?'✔ محفوظ':'لم يُحفظ بعد';
   const stCls2=d.dirty?'s-warn':(d.saved&&withOpen)?'s-ok':'s-warn';
-  let h=`<div class="card"><div class="row"><button class="btn alt" onclick="shiftDay(-1)">◀ اليوم السابق</button><button class="btn alt" onclick="goDay(ymd(new Date()))">اليوم</button><button class="btn alt" onclick="shiftDay(1)">اليوم التالي ▶</button>
+  let h=`<div class="card"><div class="row"><button class="btn alt" onclick="shiftDay(-1)">◀ اليوم السابق</button><button class="btn alt" onclick="goDay(ymd(new Date()))">اليوم</button><button class="btn" onclick="roundBlankPrint()">🖨 ورقة فاضية للطباعة</button><button class="btn alt" onclick="shiftDay(1)">اليوم التالي ▶</button>
   <label>التاريخ (${DAYS[new Date(rdate+'T12:00:00').getDay()]})<input type="date" value="${rdate}" onchange="goDay(this.value)"></label><label>المشرف المنفّذ للمرور<input id="rsup" list="suplist" data-keep="1" value="${esc(d.sup)}" onchange="dSup(this.value)" placeholder="اسم المشرف"></label><datalist id="suplist">${supList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
   <div class="row" style="margin-top:8px"><span class="${stCls2}" style="padding:6px 10px;border-radius:6px"><b>${stTxt}</b></span><span class="${bad?'s-bad':'s-ok'}" style="padding:6px 10px;border-radius:6px"><b>خطأ: ${bad}</b></span><span class="s-ok" style="padding:6px 10px;border-radius:6px"><b>صح: ${Object.values(fullMarks(d)).filter(x=>x==='✓').length}</b></span><button class="btn" onclick="saveRound()">حفظ المرور اليومي</button></div>
   <div class="msg" style="margin-top:6px">كل الخانات متعلّمة <b>صح</b> افتراضي — عدّل بس اللي فيه خطأ أو مشغول أو لا يوجد.</div>
@@ -72,6 +72,43 @@ function copyRoundFrom(){
   const sr=rnd(t,r),x=carry(sr.marks,sr.notes,t,rdate);
   draft={date:rdate,dirty:true,saved:!!rounds[rdate],marks:x.marks,notes:x.notes,sup:d.sup};
   toast('اتنسخ من '+t+' – راجع واضغط حفظ');render();
+}
+/* ---------- ورقة المرور اليومي للطباعة: صفحة واحدة، كل الخانات فاضية ---------- */
+function roundBlankPage(date){
+  const L=AL(date),cats=CATS,n=L.length;
+  let rows='',last='';
+  L.forEach((x,i)=>{
+    if(x.f!==last){rows+=`<tr class="rdf" style="height:14px"><td colspan="${cats.length+2}">${esc(x.f)}</td></tr>`;last=x.f}
+    rows+=`<tr class="rdr" style="height:14px"><td class="rdi">${esc(x.a)}</td>${cats.map(()=>'<td class="rdb"></td>').join('')}<td class="rdn"></td></tr>`;
+  });
+  rows+=`<tr class="rdnote" style="height:38px"><td class="rdi">ملاحظات</td><td colspan="${cats.length+1}" class="rdblank"></td></tr>`;
+  const cw=(100-24-12)/cats.length;
+  return `<div class="prpage ebt rdb"><div class="ebt-doc">
+  <div class="ebt-strip rdh"><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>
+  <div class="ebt-cardt"><div class="l1">المرور اليومي</div></div>
+  <table class="ebt-hdr"><tr>
+    <td>التاريخ: <b dir="ltr">${fd(date)}</b></td>
+    <td>اليوم: <b>${DAYS[new Date(date+'T12:00:00').getDay()]}</b></td>
+    <td>المشرف المنفذ: <span class="ln"></span></td>
+    <td>عدد الأماكن: <b>${n}</b></td>
+  </tr></table>
+  <table class="ebt-t rdt" style="table-layout:fixed;width:100%"><thead><tr>
+    <th class="rdi" style="width:24%">المكان</th>
+    ${cats.map(c=>`<th style="width:${cw}%">${esc(c)}</th>`).join('')}
+    <th style="width:12%">ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="rdleg"><b>العلامات:</b> <span class="lg"><span class="mk">✓</span> سليم</span> · <span class="lg"><span class="mk">✗</span> خطأ</span> · <span class="lg"><span class="mk">–</span> لا يوجد البند</span> · <span class="lg"><span class="mk">●</span> المكان مشغول كله</span></div>
+  <div class="rdsig"><span>توقيع الفني: ....................................</span><span>توقيع المشرف: ....................................</span></div>
+  <div class="ebt-f"><span>المرور اليومي</span><span>1</span></div>
+  </div></div>`;
+}
+function roundBlankPrint(){
+  if(typeof pmCss==='function')try{pmCss()}catch(e){}
+  const html=roundBlankPage(rdate);
+  if(typeof pmPrintOverlay==='function'){
+    pmPrintOverlay('المرور اليومي — ورقة فاضية','صفحة واحدة A4 · '+AL(rdate).length+' مكان × '+CATS.length+' بنود · كل الخانات فاضية للكتابة بالإيد',html,'');
+  }else{
+    const o=document.createElement('div');o.id='prv';o.innerHTML='<div id="prpages">'+html+'</div>';document.body.appendChild(o);
+  }
 }
 function vRound(){return roundTable(getDraft(),true)}
 function vERound(){return roundTable(getDraft(),false)}
