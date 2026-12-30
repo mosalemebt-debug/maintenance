@@ -1404,4 +1404,4 @@ async function pmDeleteAll(){
   toast('تم حذف '+n+' مهمة'+(runs?' وسجل التنفيذ':''));render();
 }
 /* كل عروض الوحدات الجديدة (بتتنادى من app.js) */
-function pmViews(){return{pm:vPM,vendors:vVendors,emerg:vEmerg,kpi:vKPI,pdocs:vDocs}}
+function pmViews(){return{pm:vPM,vendors:vVendors,emerg:vEmerg,pdocs:vDocs}}

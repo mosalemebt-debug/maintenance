@@ -19,7 +19,7 @@ const PAGES=[
   ['pm','الخطة الوقائية',['tasks','taskRuns','readings','assets','notices','gasLog'],['tasks','taskRuns','readings','gasLog']],
   ['vendors','الشركات والعقود',['vendors','jobsheets','tasks','purchases'],['vendors']],
   ['emerg','بطاقات الطوارئ',['assets','notices','tasks','vendors'],[]],
-  ['kpi','مؤشرات الأداء الشهرية',['notices','tasks','taskRuns','purchases','jobsheets','readings'],['kpiSnap']],
+  ['metrics','مؤشرات',['notices','tasks','taskRuns','assets'],[]],
   ['pdocs','إصدارات الخطة',['pmDocs','tasks'],['pmDocs']],
   ['audit','سجل التعديلات',['auditLog'],[]]
 ];

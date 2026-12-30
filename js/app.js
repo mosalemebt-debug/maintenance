@@ -44,7 +44,7 @@ function attSub(){
   const q=(window.ROLE==='admin'||!em)?base:base.where('user','==',em);
   q.onSnapshot(s=>{attendance=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>window.ROLE==='admin'||String(x.user||'').toLowerCase()===em);renderSoon()});
 }
-const NAVG=[['الرئيسية',[['daily','المتابعة اليومية'],['att','الحضور والانصراف']]],['التشغيل',[['round','المرور اليومي'],['notices','الصيانة العلاجية'],['pm','الخطة الوقائية'],['pmplan','خطة المرافق'],['jobsheets','JobSheet']]],['الأصول والمشتريات',[['purch','طلبات الشراء'],['assets','الأصول'],['stock','المخزن']]],['التقارير',[['reports','التقارير'],['kpi','مؤشرات الأداء الشهرية']]],['النظام',[['audit','سجل التعديلات'],['backup','نسخ احتياطي'],['users','المستخدمين']]]];
+const NAVG=[['الرئيسية',[['daily','المتابعة اليومية'],['att','الحضور والانصراف']]],['التشغيل',[['round','المرور اليومي'],['notices','الصيانة العلاجية'],['pm','الخطة الوقائية'],['pmplan','خطة المرافق'],['jobsheets','JobSheet']]],['الأصول والمشتريات',[['purch','طلبات الشراء'],['assets','الأصول'],['stock','المخزن']]],['التقارير',[['reports','التقارير'],['metrics','مؤشرات']]],['النظام',[['audit','سجل التعديلات'],['backup','نسخ احتياطي'],['users','المستخدمين']]]];
 const lastTab={};
 function badges(){
   const o={};try{o.pm=typeof pmBadge==='function'?pmBadge():0;o.notices=notices.filter(n=>n.status!=='تم الإصلاح').length;o.stock=stock.filter(x=>+x.qty<=+x.min).length;o.purch=purchases.filter(p=>p.status!=='تم التركيب').length;o.jobsheets=jobsheets.filter(j=>['صادر','قيد التنفيذ'].includes(j.status)).length}catch(e){}
@@ -90,7 +90,7 @@ function render(){
   if(window._lt!==tab){document.body.classList.remove('showf');window._lt=tab}
   const keepV={};document.querySelectorAll('#main input[id],#main select[id],#main textarea[id]').forEach(e=>{if(/^(f|p|as|st|ni|nq)_/.test(e.id)&&e.value!=='')keepV[e.id]=e.value});
   const wy=window.scrollY,ws=[...document.querySelectorAll('.wrap:not(#rep)')].map(w=>[w.scrollTop,w.scrollLeft]);
-  const VW={round:vRound,notices:vNotices,purch:vPurch,reports:vReports,daily:vDaily,att:vAtt,atttech:vAttTech,backup:vBackup,audit:vAudit,assets:vAssetsHub,adash:vADash,acassets:vACAssets,stock:vStock,jobsheets:vJobs,e_round:vERound,e_notice:vENotice,e_purch:vEPurch,users:vUsers,noaccess:vNoAccess};
+  const VW={round:vRound,notices:vNotices,purch:vPurch,reports:vReports,daily:vDaily,att:vAtt,atttech:vAttTech,backup:vBackup,audit:vAudit,assets:vAssetsHub,adash:vADash,acassets:vACAssets,stock:vStock,jobsheets:vJobs,e_round:vERound,e_notice:vENotice,e_purch:vEPurch,users:vUsers,noaccess:vNoAccess,metrics:vMetrics};
   if(typeof pmViews==='function')Object.assign(VW,pmViews());
   if(typeof vPMPlan==='function')VW.pmplan=vPMPlan;
   $('#main').innerHTML=VW[tab]();
