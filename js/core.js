@@ -16,17 +16,21 @@ const ALL_OLD=AREAS_OLD.flatMap(([f,l])=>l.map(a=>({f,a})));
 /* حمامات الغرف برّه المرور اليومي، وحمام رجالي/حريمي/سيدات بيفضلوا (قرار ٣٠ ديسمبر ٢٠٢٦) */
 const rBathOK=a=>/رجالي|حريمي|سيدات/.test(String(a||''));
 const rSkip=a=>/حمام/.test(String(a||''))&&!rBathOK(a);
+/* «عام» مكان عام مش داخل في المرور اليومي (طلب ٣٠/١٢/٢٠٢٦) */
+const rGen=a=>/^(عام|العام)$/.test(String(a||'').trim());
+const rOut=a=>rSkip(a)||rGen(a);
 function roundAreas(){
   const rows=(settings.locations||{}).rows;
-  if(!rows||!rows.length)return ALL.filter(x=>!rSkip(x.a));
+  if(!rows||!rows.length)return ALL.filter(x=>!rOut(x.a));
   const g=[],ix={};
   rows.forEach(x=>{
     if(!x||x.nr)return;
-    const f=x.f||'بدون دور';if(ix[f]===undefined){ix[f]=g.length;g.push([f,[]])}
-    const lab=String(x.r||x.d||'').trim();if(lab&&!rSkip(lab)&&!g[ix[f]][1].includes(lab))g[ix[f]][1].push(lab);
+    const f=x.f||'بدون دور';if(rGen(f))return;
+    if(ix[f]===undefined){ix[f]=g.length;g.push([f,[]])}
+    const lab=String(x.r||x.d||'').trim();if(lab&&!rOut(lab)&&!g[ix[f]][1].includes(lab))g[ix[f]][1].push(lab);
   });
   const out=g.flatMap(([f,l])=>l.map(a=>({f,a})));
-  return out.length?out:ALL.filter(x=>!rSkip(x.a));
+  return out.length?out:ALL.filter(x=>!rOut(x.a));
 }
 const AL=d=>d<RCUT?ALL_OLD:roundAreas();
 const REN={'عيادة 4':'السجلات الطبية','غرفة 101 (استراحة د. الأطفال)':'غرفة 101','غرفة 104 (نائب د. النساء)':'غرفة 104','غرفة 107 (مخزن)':'غرفة 107','غرفة 108 (مخزن الفندقة)':'غرفة 108'};

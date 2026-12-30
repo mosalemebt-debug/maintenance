@@ -23,6 +23,16 @@ const ATABS={
  dead:{l:'مُكهّن / مستبدل',f:x=>x.a.stat==='مُكهّن'}
 };
 let aTools=false;
+/* تاب «الأصول»: صفحة واحدة فيها كل اللي يخص الأصول — السجل ولوحة الأصول وأصول التكييف */
+let astTab='reg';
+function astSet(k){if(k)astTab=k;render()}
+function vAssetsHub(){
+  const T=[['reg','سجل الأصول'],['dash','لوحة الأصول'],['ac','أصول التكييف']];
+  const body=astTab==='dash'?(typeof vADash==='function'?vADash():'')
+    :astTab==='ac'?(typeof vACAssets==='function'?vACAssets():'')
+    :vAssets();
+  return `<div class="card"><div class="row">${T.map(([k,l])=>`<button class="btn sm ${astTab===k?'':'alt'}" onclick="astSet('${k}')">${l}</button>`).join('')}</div></div>`+body;
+}
 function vAssets(){
   const list=assets.filter(a=>!isAC(a)).map(a=>({a,...assetStats(a)})),act=list.filter(x=>x.a.stat!=='مُكهّن'),units=act.reduce((t,x)=>t+x.qty,0),nGrp=act.filter(x=>x.grp).length;
   const broken=act.filter(x=>x.st!=='شغال').length;

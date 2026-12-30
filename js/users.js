@@ -30,7 +30,12 @@ function level(k){
   if(window.ROLE==='admin')return 'edit';
   if(window.ROLE!=='custom')return 'none';
   const p=pgOf(k);if(!p)return 'none';
-  const v=((window.PERMS||{}).pages||{})[k]||'none';
+  const P=(window.PERMS||{}).pages||{};
+  let v=P[k]||'none';
+  /* توافق: مين كان ماخد صلاحية «حضور الفني» بس، بيفتحله «الحضور والانصراف» (نفس الصفحة) */
+  if(k==='att'&&v==='none'&&P.atttech&&P.atttech!=='none')v=P.atttech;
+  /* توافق: صفحات الأصول القديمة (لوحة الأصول / أصول التكييف) بقت جوه تاب «الأصول» */
+  if(k==='assets'&&v==='none')v=(P.adash&&P.adash!=='none')?P.adash:((P.acassets&&P.acassets!=='none')?P.acassets:'none');
   return v==='edit'&&!p[3].length?'view':v;
 }
 const canView=k=>window.ROLE==='admin'?true:level(k)!=='none';
