@@ -18,7 +18,7 @@ async function init(){
   sub('auditLog',s=>{auditLog=s.docs.map(d=>d.data()).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
   sub('jobsheets',s=>{jobsheets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>num(a.no)-num(b.no));renderSoon()});
   sub('assetLog',s=>{assetLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
-  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon();setTimeout(pmapRun,800)});
+  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon();setTimeout(pmapRun,800);setTimeout(amapRun,1500)});
   attSub();
   sub('stock',s=>{stock=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));renderSoon()});
   sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!(typeof pmFridgeSeedTask==='function'&&pmFridgeSeedTask(t))).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
@@ -34,6 +34,7 @@ async function init(){
   sub('kpiSnap',s=>{kpiSnap=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.m||'').localeCompare(String(a.m||'')));renderSoon()});
   if(window.ROLE==='admin'&&typeof linkSub==='function')linkSub();
   setTimeout(pmapRun,2500);
+  setTimeout(amapRun,3200);
 }
 /* الحضور: المدير بيشوف الكل، وأي حساب تاني بيقرأ سجله هو بس (الاستعلام نفسه مقصور على إيميله) */
 function attSub(){
@@ -203,4 +204,78 @@ async function pmapRun(){
     if(mv.length||keep.length!==rows.length){if(typeof plSel!=='undefined')plSel='';toast('تم توحيد أسماء الأماكن ✓ ('+mv.length+' حركة، '+adds.length+' مكان جديد)');renderSoon()}
   }catch(e){console.warn('pmap',e)}
   pmapBusy=false;
+}
+
+/* ===== ترحيل مرة واحدة: تصحيح محتويات الأماكن (ملاحظات المستخدم ٣٠/١٢/٢٠٢٦) =====
+   بيشتغل تلقائي بعد تحميل البيانات، مرة واحدة بس (settings.migr.assets)، للمدير، وبيتحقق من وجود كل أصل قبل ما يلمسه. */
+const AMAP_VER=1;
+const AMAP_DEL=['LT-55','SK-39','SK-38','LT-56','LT-57','GEN-02','CB-23','CB-24','FR-22','CB-22','DR-82','DR-83','DR-84','DR-85',
+ 'TV-19','FR-18','CT-60','CT-61','BD-27','SF-18','CH-18',
+ 'TB-38','SK-22','FX-22','CT-59','TL-17','CH-21','EF-17','WH-17',
+ 'BD-25','CH-17','SF-17','CT-57','CT-58',
+ 'SK-23','FX-24','SH-18','CT-62','WH-18','EF-18','TL-18',
+ 'FX-23','BD-29','BD-30','WN-25','SH-26','WH-24','SH-25','WH-23','SH-21','SH-22'];
+const AMAP_REN=[['CH-25','كنب فوتيه جلد','كنب'],['BD-01','سرير كشف','سرير'],['BD-03','سرير كشف','سرير'],['BD-05','سرير كشف','سرير'],['BD-07','سرير كشف','سرير']];
+const AMAP_ADD=[['الدور الأرضي','الخزنة','مروحة','أخرى','فردي',0],
+ ['الدور الأرضي','الخزنة','كرسي جلد','كرسي','مجموعة',1],
+ ['الدور الأرضي','الصيدلية','مكتب بمشتملاته','مكتب','مجموعة',1],
+ ['الدور الأول','السجلات الطبية','مكتب بمشتملاته','مكتب','مجموعة',1],
+ ['الدور الأول','حمام غرفة الحسابات','شفاط','شفاط','فردي',0],
+ ['الدور الأول','حمام غرفة الحسابات','دش','دش','مجموعة',1],
+ ['الدور الأول','حمام غرفة الحسابات','قاعدة','قاعدة','مجموعة',1],
+ ['الدور الأول','حمام غرفة الحسابات','سخان','سخان مياه','فردي',0],
+ ['الدور الأول','حمام غرفة الحسابات','ستارة واتر بروف سحب','ستارة','مجموعة',1]];
+let amapBusy=false;
+const amapKey=s=>pmapNK(String(s==null?'':s)).replace(/\s+/g,'');
+async function amapRun(){
+  if(amapBusy||window.ROLE!=='admin')return;
+  if(!db||!assets.length)return;
+  if(!((settings.locations||{}).rows||[]).length)return;
+  if(+((settings.migr||{}).assets||0)>=AMAP_VER)return;
+  amapBusy=true;
+  const log={del:[],ren:[],add:[]};
+  try{
+    /* ١) حذف أصول بأكوادها */
+    for(const code of AMAP_DEL){
+      const a=assets.find(x=>String(x.code||'').trim().toUpperCase()===code);
+      if(!a)continue;
+      await db.collection('assets').doc(a.id).delete();
+      assets=assets.filter(x=>x.id!==a.id);log.del.push(code);
+    }
+    /* ٢) إعادة تسمية / تغيير نوع */
+    for(const [code,name,type] of AMAP_REN){
+      const a=assets.find(x=>String(x.code||'').trim().toUpperCase()===code);
+      if(!a)continue;
+      const p={name};if(type)p.type=type;
+      await db.collection('assets').doc(a.id).update(p);Object.assign(a,p);log.ren.push(code+'→'+name);
+    }
+    /* ٣) إضافة أصول جديدة */
+    const mk=(f,place,name,type,mode,qty)=>{
+      const sn=locSnap(f,place),ff=sn?sn.f:fixFloor(f),rr=sn?sn.r:place;
+      const code=nextCodes(type,1)[0],id='as_'+code;
+      const o={code,name,type,mode,qty:mode==='مجموعة'?(qty||1):0,qtyFix:0,qtyDead:0,loc:ff+' – '+rr,f:ff,r:rr,b:(sn&&sn.b)||LOC_B,
+        cap:0,capu:'',brand:'',model:'',inst:'',life:'',value:0,notes:'',src:'تصحيح محتويات ٣٠/١٢'};
+      assets.push({id,...o});return{id,o};
+    };
+    const adds=[];
+    AMAP_ADD.forEach(([f,place,name,type,mode,qty])=>{
+      const sn=locSnap(f,place),ff=sn?sn.f:fixFloor(f),rr=sn?sn.r:place;
+      if(assets.some(a=>fixFloor(a.f)===ff&&String(a.r||'')===rr&&amapKey(a.name)===amapKey(name)))return;
+      adds.push(mk(f,place,name,type,mode,qty));
+    });
+    /* ٤) كشاف 32 وات لكل الحمامات */
+    locRows().forEach(x=>{
+      if(!/حمام/.test(String(x.r||'')))return;
+      if(assets.some(a=>fixFloor(a.f)===fixFloor(x.f)&&String(a.r||'')===String(x.r)&&/كشاف\s*32/.test(String(a.name||''))))return;
+      adds.push(mk(x.f,x.r,'كشاف 32 وات','كشاف','مجموعة',1));
+    });
+    for(let i=0;i<adds.length;i+=15)await Promise.all(adds.slice(i,i+15).map(x=>db.collection('assets').doc(x.id).set(x.o)));
+    log.add=adds.map(x=>x.o.code);
+    await saveSet('migr',{...(settings.migr||{}),assets:AMAP_VER});
+    if(log.del.length||log.add.length||log.ren.length){
+      toast('تم تصحيح محتويات الأماكن ✓ (حذف '+log.del.length+' · إضافة '+log.add.length+' · تعديل '+log.ren.length+')');
+      renderSoon();
+    }
+  }catch(e){console.warn('amap',e)}
+  amapBusy=false;
 }
