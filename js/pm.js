@@ -58,6 +58,38 @@ const pmDue=()=>{
   return tasks.filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo).filter(x=>x.due<=we).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
 };
 const pmBadge=()=>pmDue().filter(x=>x.late).length;
+/* ---- إحصاء فترة (من – إلى) للصيانة الوقائية: استحقاقات + تنفيذات + توزيع بالأنظمة ----
+   بيستخدمه التقرير الشهري والتقارير المخصصة. */
+function pmPeriodStat(from,to){
+  const f=String(from||'').slice(0,10), g=String(to||'').slice(0,10);
+  const empty={from:f,to:g,due:0,done:0,miss:0,pct:null,runs:0,tasks:0,bySys:{},byTask:[]};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(f)||!/^\d{4}-\d{2}-\d{2}$/.test(g)||f>g)return empty;
+  const act=tasks.filter(t=>t.active!==false&&t.status!=='موقوف');
+  const runs={},inP=[];
+  taskRuns.forEach(r=>{const k=String(r.doneAt||r.due||'').slice(0,10);if(!r.taskId||!k||r.result==='لم يتم')return;
+    (runs[r.taskId]=runs[r.taskId]||[]).push(k);
+    if(k>=f&&k<=g)inP.push(r)});
+  let due=0,done=0;
+  const bySys={},byTask=[];
+  act.forEach(t=>{
+    const have=runs[t.id]||[],sys=String(t.system||'غير محدد');
+    bySys[sys]=bySys[sys]||{runs:0,due:0,done:0};
+    let d=(t.start||'').slice(0,10)||f, guard=0;
+    while(d<f&&guard++<3000){const nd=pmNext(d,t.freq,t.everyN)||'';if(!nd||nd<=d)break;d=nd}
+    let n=0;
+    while(d&&d<=g&&guard++<6000){
+      const nd=pmNext(d,t.freq,t.everyN)||'';
+      due++;bySys[sys].due++;n++;
+      if(!nd||nd<=d){if(have.some(x=>x>=d)){done++;bySys[sys].done++}break}
+      if(have.some(x=>x>=d&&x<nd)){done++;bySys[sys].done++}
+      d=nd;
+    }
+    const nr=inP.filter(r=>r.taskId===t.id).length;
+    if(nr){bySys[sys].runs+=nr;byTask.push({code:t.code||'',task:t.task||'',sys:nr})}
+  });
+  byTask.sort((a,b)=>b.sys-a.sys||String(a.code).localeCompare(String(b.code)));
+  return {from:f,to:g,due,done,miss:due-done,pct:due?Math.round(100*done/due):null,runs:inP.length,tasks:act.length,bySys,byTask};
+}
 /* ---- نسبة إنجاز الشهر ----
    بتقيس الاستحقاقات مش عدد المهام: كل بند ليه استحقاق كل فترة من تاريخ بدايته،
    والاستحقاق بيتحسب «اتنفذ» لو فيه تنفيذ مسجل من تاريخ استحقاقه لحد الاستحقاق اللي بعده. */

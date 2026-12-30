@@ -13,7 +13,7 @@ const dFmt=v=>{const [y,m,d]=v.split('-');return d+'/'+m+'/'+y};
 function weekOptions(){const o=[],t=ymd(new Date());let d=new Date(REP_START+'T12:00:00');
   while(ymd(d)<=t){const e=new Date(d);e.setDate(e.getDate()+6);o.push({v:ymd(d),from:ymd(d),to:ymd(e)});d.setDate(d.getDate()+7)}return o.reverse()}
 function monthOptions(){const o=[],s0=new Date(REP_START+'T12:00:00'),t=new Date();let y=s0.getFullYear(),m=s0.getMonth();
-  while(y<t.getFullYear()||(y===t.getFullYear()&&m<=t.getMonth())){const f=ymd(new Date(y,m,1));o.push({v:y+'-'+(m+1),from:f<REP_START?REP_START:f,to:lastThu(y,m)});m++;if(m>11){m=0;y++}}return o.reverse()}
+  while(y<t.getFullYear()||(y===t.getFullYear()&&m<=t.getMonth())){const f=ymd(new Date(y,m,1)),e=ymd(new Date(y,m+1,0));o.push({v:y+'-'+(m+1),from:f<REP_START?REP_START:f,to:e});m++;if(m>11){m=0;y++}}return o.reverse()}
 function repData(from,to){
   const inR=v=>{const x=iso(v);return typeof x==='string'&&x>=from&&x<=to};
   const today=ymd(new Date());
@@ -53,6 +53,24 @@ function repStory(from,to,type,d){
     +(d.nClosed.length?'، منها '+d.slaOk+' ضمن المهلة المستهدفة':'')+'. '
     +'وتم تنفيذ المرور اليومي في '+d.days+' يوم من أصل '+d.span+'، وسُجّلت '+d.bad+' خانة بها ملاحظة. '
     +'ويبلغ عدد الإخطارات المفتوحة حالياً <b>'+d.openNow+'</b> إخطار'+(notices.filter(n=>n.status==='غير قابل للإصلاح').length?'، منها <b>'+notices.filter(n=>n.status==='غير قابل للإصلاح').length+'</b> غير قابل للإصلاح بانتظار قرار الاستبدال':'')+'.</p>']);
+  /* ---- الصيانة الوقائية: الأعمال المنفذة في الفترة ونسبة الالتزام بالاستحقاقات ---- */
+  if(type!=='w'&&typeof pmPeriodStat==='function'){
+    const ps=pmPeriodStat(from,to);
+    if(ps.tasks||ps.runs){
+      const sysRows=Object.entries(ps.bySys).filter(([,v])=>v.runs||v.due)
+        .sort((a,b)=>b[1].runs-a[1].runs||b[1].due-a[1].due)
+        .map(([k,v])=>[k,v.runs,v.due,v.due?Math.round(100*v.done/v.due)+'%':'—']);
+      const tblP=(hd,rows)=>'<table><tr>'+hd.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+(rows.length?rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i===0?' class="l"':'')+'>'+esc(c)+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+hd.length+'">لا يوجد</td></tr>')+'</table>';
+      const works=ps.byTask.slice(0,14);
+      sec.push(['الصيانة الوقائية',
+        '<p>خلال الفترة من '+dFmt(from)+' إلى '+dFmt(to)+' اتنفذ <b>'+ps.runs+'</b> عمل صيانة وقائية على <b>'+ps.tasks+'</b> مهمة نشطة، '
+        +(ps.pct===null?'':(ps.due?'بنسبة التزام <b>'+ps.pct+'%</b> من الاستحقاقات المستحقة (<b>'+ps.done+'</b> من <b>'+ps.due+'</b>)'
+          +(ps.miss?'، وفاضل <b>'+ps.miss+'</b> استحقاق لم يُنفذ':'، ومفيش استحقاق متأخر'):''))+' .</p>'
+        +(sysRows.length?'<p><b>حسب النظام:</b></p>'+tblP(['النظام','أعمال منفذة','استحقاقات','نسبة الالتزام'],sysRows):'')
+        +(works.length?'<p><b>أبرز الأعمال المنفذة:</b></p><ul>'+works.map(w=>'<li>'+(w.code?'<b>'+esc(w.code)+'</b> – ':'')+esc(w.task)+' ('+w.sys+')</li>').join('')+'</ul>'
+          +(ps.byTask.length>works.length?'<p class="msg">وغيرها '+(ps.byTask.length-works.length)+' بند آخر — التفصيل الكامل في ملف الإكسل «الوقائية (شيت لكل صيانة)».</p>':''):'')]);
+    }
+  }
   sec.push(['المعاينة وتحديد الأعطال',li(d.nNew.map(n=>line(n)+(n.action?' – الإجراء/السبب: '+esc(n.action):'')+' ['+esc(n.status||'مفتوح')+']'))]);
   sec.push(['الإصلاحات التي نفذها القسم',li(d.nClosed.map(n=>line(n)+(n.action?' – '+esc(n.action):'')+(fx(n)?' (بتاريخ '+fx(n)+')':'')))]);
   sec.push(['المشتريات والتوريد',pl('طُلبت',req)+pl('تم توريدها',del)+pl('تم تركيبها',ins)]);
@@ -60,7 +78,7 @@ function repStory(from,to,type,d){
   sec.push(['ما سيتابعه القسم خلال الفترة القادمة',
     (open.length?'<p><b>إخطارات مفتوحة (الأهم أولاً):</b></p>'+li(open.slice(0,10).map(o=>line(o.n)+' ['+esc(o.n.status||'مفتوح')+' – عمره '+(isNaN(o.age)?'—':o.age)+' يوم'+(o.si.over?' – متأخر عن المهلة':'')+']'))+(open.length>10?'<p>وعدد '+(open.length-10)+' إخطارات أخرى مفتوحة.</p>':''):'<p>لا توجد إخطارات مفتوحة.</p>')
     +(pend.length?'<p><b>أصناف شراء لم يكتمل تركيبها ('+pend.length+'):</b> '+pend.slice(0,10).map(pit).join('، ')+(pend.length>10?' وغيرها':'')+'</p>':'')]);
-  const OR=['أولاً','ثانياً','ثالثاً','رابعاً','خامساً','سادساً','سابعاً','ثامناً'];
+  const OR=['أولاً','ثانياً','ثالثاً','رابعاً','خامساً','سادساً','سابعاً','ثامناً','تاسعاً','عاشراً'];
   sec.push(['ملاحظات وتوصيات مدير الصيانة','<p>&nbsp;</p>']);
   const gen='<p><b>السيد الدكتور / مدير المستشفى</b></p><p>تحية طيبة وبعد،</p>'
     +'<p>أتشرف بأن أرفع لسيادتكم ملخصاً بما نفذه قسم الصيانة خلال الفترة من '+dFmt(from)+' إلى '+dFmt(to)+'.</p>'
@@ -140,7 +158,7 @@ function repExcelPreventive(from,to){
 }
 function vReports(){
   const custom=repType==='c',opts=custom?[]:(repType==='w'?weekOptions():monthOptions());
-  let h=`<div class="card"><div class="row"><button class="btn ${repType==='w'?'':'alt'}" onclick="repType='w';repSel='';render()">تقرير أسبوعي (السبت – الجمعة)</button><button class="btn ${repType==='m'?'':'alt'}" onclick="repType='m';repSel='';render()">تقرير شهري (حتى آخر خميس)</button><button class="btn ${repType==='c'?'':'alt'}" onclick="repType='c';render()">فترة مخصصة (من – إلى)</button></div>`;
+  let h=`<div class="card"><div class="row"><button class="btn ${repType==='w'?'':'alt'}" onclick="repType='w';repSel='';render()">تقرير أسبوعي (السبت – الجمعة)</button><button class="btn ${repType==='m'?'':'alt'}" onclick="repType='m';repSel='';render()">تقرير شهري (من أول الشهر لآخر الشهر)</button><button class="btn ${repType==='c'?'':'alt'}" onclick="repType='c';render()">فترة مخصصة (من – إلى)</button></div>`;
   if(!custom&&!opts.length)return h+`<div class="msg">التقارير تبدأ من السبت ${dFmt(REP_START)}، وستظهر هنا تلقائياً.</div></div>`;
   let cur;
   if(custom){const t=ymd(new Date());let f=repFrom||(t.slice(0,8)+'01'),e=repTo||t;if(f>e){const x=f;f=e;e=x;repFrom=f;repTo=e}cur={v:'c',from:f,to:e}}
