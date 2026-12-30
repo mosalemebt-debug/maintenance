@@ -27,9 +27,10 @@ let aTools=false;
 let astTab='reg';
 function astSet(k){if(k)astTab=k;render()}
 function vAssetsHub(){
-  const T=[['reg','سجل الأصول'],['dash','لوحة الأصول'],['ac','أصول التكييف']];
+  const T=[['reg','سجل الأصول'],['place','صفحة المكان'],['dash','لوحة الأصول'],['ac','أصول التكييف']];
   const body=astTab==='dash'?(typeof vADash==='function'?vADash():'')
     :astTab==='ac'?(typeof vACAssets==='function'?vACAssets():'')
+    :astTab==='place'?(typeof vPlaces==='function'?vPlaces():'')
     :vAssets();
   return `<div class="card"><div class="row">${T.map(([k,l])=>`<button class="btn sm ${astTab===k?'':'alt'}" onclick="astSet('${k}')">${l}</button>`).join('')}</div></div>`+body;
 }
