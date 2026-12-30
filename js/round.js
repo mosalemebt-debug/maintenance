@@ -6,14 +6,21 @@ const RMARKS=[['✓','صح'],['✗','خطأ'],['لا يوجد','لا يوجد'],
 const rmLbl=v=>{const x=RMARKS.find(m=>m[0]===(v||''));return x?x[1]:'صح'};
 /* حالة المرور: مكتمل / جزئي / غير مكتمل — بتحسب الخانات اللي لسه «لم يُفحص» */
 function roundStatus(date,r){
-  const L=AL(date),tot=L.length*CATS.length;
+  /* الحالة بتتحسب على قايمة الأماكن اللي المرور نفسه اتحفظ بيها (r.keys)، مش على القايمة الحالية:
+     مكان اتضاف بعد اليوم ده مبيتحسبش عليه لا في المقام ولا كخانة فاضلة. */
+  const L=AL(date);
+  const keys=(r&&Array.isArray(r.keys)&&r.keys.length)?r.keys:rKeys(L);
+  const tot=keys.length*CATS.length;
   if(!r)return{txt:'غير مكتمل',cls:'s-bad',pct:0,blank:tot,done:0,tot};
-  const x=rnd(date,r),m=x.marks||{};let blank=0,na=0,done=0;
-  L.forEach((row,i)=>CATS.forEach((c,j)=>{
-    const v=m[i+'_'+j];
-    if(v===undefined||v===''){if(rNone(row.a,j))na++;else blank++}
-    else if(v!=='لا يوجد')done++;
-  }));
+  const m=r.marks||{};let blank=0,na=0,done=0;
+  keys.forEach((k,i)=>{
+    const a=String(k||'').split('|').slice(1).join('|')||'';
+    CATS.forEach((c,j)=>{
+      const v=m[i+'_'+j];
+      if(v===undefined||v===''){if(rNone(a,j))na++;else blank++}
+      else if(v!=='لا يوجد')done++;
+    });
+  });
   const need=Math.max(1,tot-na),pct=Math.round(100*done/need);
   return{txt:blank?('جزئي – '+pct+'%'):'مكتمل',cls:blank?(done?'s-warn':'s-bad'):'s-ok',pct,blank,done,tot:need};
 }
