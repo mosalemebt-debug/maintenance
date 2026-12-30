@@ -48,16 +48,42 @@ function pmInfo(t){
   const start=(t.start||'').slice(0,10)||pmToday();
   const due=last?pmNext((last.doneAt||last.due||start).slice(0,10),t.freq,t.everyN):start;
   const d0=due<start&&!last?start:due;
-  const tdy=pmToday(),ws=tdy,we=pmAddD(tdy,6);
+  const tdy=pmToday(),ws=pmWeekStart(tdy),we=pmWeekEnd(tdy);   /* الأسبوع من السبت للجمعة */
   const late=d0<tdy,week=d0>=tdy&&d0<=we,inWeek=week;
   return{t,last,due:d0,late,week,inWeek,ws,we,off:t.active===false||t.status==='موقوف',conf:t.status==='تعارض'};
 }
 /* المستحق والمتأخر: كل ما استحقاقه حتى آخر الأسبوع التقويمي الحالي (الجمعة) — بما فيه المتأخر */
 const pmDue=()=>{
-  const we=pmAddD(pmToday(),6);
+  const we=pmWeekEnd(pmToday());
   return tasks.filter(t=>t.active!==false&&t.status!=='موقوف').map(pmInfo).filter(x=>x.due<=we).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
 };
 const pmBadge=()=>pmDue().filter(x=>x.late).length;
+/* ---- نسبة إنجاز الشهر ----
+   بتقيس الاستحقاقات مش عدد المهام: كل بند ليه استحقاق كل فترة من تاريخ بدايته،
+   والاستحقاق بيتحسب «اتنفذ» لو فيه تنفيذ مسجل من تاريخ استحقاقه لحد الاستحقاق اللي بعده. */
+function pmMonthStat(y,m){
+  const p2=n=>String(n).padStart(2,'0');
+  const ms=y+'-'+p2(m)+'-01', dim=new Date(y,m,0).getDate(), me=y+'-'+p2(m)+'-'+p2(dim);
+  const tdy=pmToday(), upTo=me<tdy?me:tdy;
+  if(upTo<ms)return{from:ms,to:me,due:0,done:0,miss:0,pct:null};
+  const runs={};
+  taskRuns.forEach(r=>{const k=String(r.doneAt||r.due||'').slice(0,10);if(!r.taskId||!k||r.result==='لم يتم')return;(runs[r.taskId]=runs[r.taskId]||[]).push(k)});
+  let due=0,done=0;
+  tasks.filter(t=>t.active!==false&&t.status!=='موقوف').forEach(t=>{
+    const have=runs[t.id]||[];
+    let d=(t.start||'').slice(0,10)||ms, g=0;
+    /* نقرّب أول استحقاق للشهر من تاريخ بداية البند */
+    while(d<ms&&g++<3000){const nd=pmNext(d,t.freq,t.everyN)||'';if(!nd||nd<=d)break;d=nd}
+    while(d&&d<=upTo&&g++<6000){
+      const nd=pmNext(d,t.freq,t.everyN)||'';
+      due++;
+      if(!nd||nd<=d){if(have.some(x=>x>=d))done++;break}   /* تكرار مفتوح (مثل «عند الحاجة») */
+      if(have.some(x=>x>=d&&x<nd))done++;
+      d=nd;
+    }
+  });
+  return{from:ms,to:me,due,done,miss:due-done,pct:due?Math.round(100*done/due):null};
+}
 /* القرار (٢٣ ديسمبر ٢٠٢٦): قراءات الغازات بس — ضغط شبكة الغازات (P15) وضغط منافذ الغازات (P38).
    أي بند مش غازات ملهوش أي حقل قياس حتى لو فيه قيم قديمة متسجلة. */
 function pmValFields(t){
@@ -174,23 +200,25 @@ function pmRow(x){
 }
 function vPM(){
   if(!pmYearPicked)return pmYearCard();
-  const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
-  const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
+  const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmWeekStart(pmToday()),we=pmWeekEnd(pmToday());
+  const wkTo=we>pmToday()?pmToday():we;
+  const done7=taskRuns.filter(r=>{const k=(r.doneAt||'').slice(0,10);return k>=ws&&k<=wkTo&&r.result!=='لم يتم'}).length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
   const tabs=[['week','هذا الأسبوع'],['forms','الطباعة والنماذج'],['fill','ملء تلقائي لنماذج مختارة'],['filled','النماذج الممتلئة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
   let h=pmYearBar()+`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=pmYearSummary();
-    if(pmYearGet()!==new Date().getFullYear())h+=`<div class="card s-warn"><b>تبويب «هذا الأسبوع» بيحسب أسبوع اليوم الحقيقي (${fd(ws)} → ${fd(we)})</b><div class="msg">السنة المختارة ${pmYearGet()} بتخص التنفيذ والطباعة والملء. لو عايز تشوف استحقاقات سنة ${pmYearGet()} نفسها، استخدم «الطباعة والنماذج».</div></div>`;
+    if(pmYearGet()!==new Date().getFullYear())h+=`<div class="card s-warn"><b>تبويب «هذا الأسبوع» بيحسب أسبوع اليوم الحقيقي، من السبت للجمعة (${fd(ws)} → ${fd(we)})</b><div class="msg">السنة المختارة ${pmYearGet()} بتخص التنفيذ والطباعة والملء. لو عايز تشوف استحقاقات سنة ${pmYearGet()} نفسها، استخدم «الطباعة والنماذج».</div></div>`;
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="pmAddDlg()">إضافة مهمة</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
-    const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
-    const mDue=tasks.filter(t=>t.active!==false).length;
-    const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
-    const nm=new Date(),mLabel=MONTH_AR[nm.getMonth()]+' '+nm.getFullYear();
-    h+=`<div class="card"><b>نسبة إنجاز شهر ${mLabel}: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
-    <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div></div>`;
-    h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">خطة الأسبوع: من اليوم ${fd(ws)} → ${fd(we)} — مرتبة بتاريخ التنفيذ (الأقرب أولًا)، والمتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
+    const nm=new Date(),ms=pmMonthStat(nm.getFullYear(),nm.getMonth()+1);
+    const mLabel=MONTH_AR[nm.getMonth()]+' '+nm.getFullYear();
+    const pct=ms.pct===null?0:ms.pct,upTo=ms.to>pmToday()?pmToday():ms.to;
+    h+=`<div class="card"><b>نسبة إنجاز شهر ${mLabel}: ${ms.pct===null?'—':pct+'%'}</b>
+    <div class="msg">${ms.due?`${ms.done} استحقاق اتنفذ من ${ms.due} استحقاق مستحق لحد ${fd(upTo)}${ms.miss?' — '+ms.miss+' استحقاق لسه':''}`:'لسه مفيش استحقاق مستحق في الشهر ده'}</div>
+    <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div>
+    <div class="msg" style="margin-top:6px">المؤشر بيعدّ الاستحقاقات (كل بند كل فترة) مش عدد المهام، والاستحقاق بيتحسب منفّذ لو فيه تنفيذ مسجل من تاريخه لحد الاستحقاق اللي بعده. التفصيل في «مؤشرات الأداء الشهرية».</div></div>`;
+    h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">خطة الأسبوع (السبت → الجمعة): ${fd(ws)} → ${fd(we)} — مرتبة بتاريخ التنفيذ (الأقرب أولًا)، والمتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
   }
   if(pmTab==='forms')h+=vPMForms();
   if(pmTab==='fill')h+=vPMAutoFill();

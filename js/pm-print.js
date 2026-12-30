@@ -765,10 +765,14 @@ function pmMonSet(k,v){
   render();
 }
 /* ترتيب الأوراق: اليومي، الأسبوعي، الشهري، السنوي — وجوه كل دورية بالتخصص عشان تتوزّع على الفنيين */
+/* نماذج مش بتتطبع في حزمة الشهر (طلب ٣٠/١٢/٢٠٢٦): السنترال · الكاميرات · المعلومات · طلمبات الحريق والغاطس */
+const PM_MON_SKIP=/السنترال|كاميرات|نظام المعلومات|طلمبات الحريق/;
+const pmMonSkip=f=>PM_MON_SKIP.test(String((f&&f.name)||'')+' '+String((f&&f.unit)||''));
 function pmMonPages(m,y){
   const ord={'يومي':0,'أسبوعي':1,'شهري':2,'سنوي':3};
   const per=f=>(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
   return pmYearForms()
+    .filter(f=>!pmMonSkip(f))
     .filter(f=>ord[pmfCadOf(f)]!=null)
     .map(f=>({f,m:per(f)?m:12,cad:pmfCadOf(f)}))
     .sort((a,b)=>ord[a.cad]-ord[b.cad]
@@ -804,7 +808,7 @@ function pmMonCard(){
   const {m,y}=pmMonCtx(),pages=pmMonPages(m,y);
   const cnt={};pages.forEach(p=>cnt[p.cad]=(cnt[p.cad]||0)+1);
   const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cnt[c]).map(c=>c+' '+cnt[c]).join(' · ')||'—';
-  return `<div class="card" id="pmmon_card"><b>١ — نماذج الشهر كاملة (جاهزة للتوزيع)</b>
+  return `<div class="card" id="pmmon_card"><b>نماذج الشهر كاملة (جاهزة للتوزيع على الفنيين)</b>
   <div class="msg">تطبع نماذج الشهر اللي هتتوزّع على الفنيين في ورقة واحدة لكل نموذج: النماذج اليومية والأسبوعية بصفحة الشهر، والنماذج الشهرية والسنوية بصفحة السنة. الترتيب: اليومي ثم الأسبوعي ثم الشهري ثم السنوي، وجوه كل دورية بالتخصص عشان تتوزّع بسهولة.</div>
   <div class="row" style="margin-top:8px">
   <label>الشهر<select onchange="pmMonSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
@@ -1066,9 +1070,5 @@ function vPMForms(){
   const yearCard=`<div class="card"><b>نماذج السنة كلها — من يناير لحد ديسمبر ${nowY}</b>
   <div class="msg">بتطبع ${a.pages} صفحة لـ${a.forms} نموذج، مليانة من سجل تنفيذ الخطة (بما فيه المسجل بأثر رجعي): اليومي والأسبوعي صفحة لكل شهر، والشهري والسنوي صفحة واحدة بالسنة. الشهر اللي مفيهوش تنفيذ بيطلع فاضي زي حالته.</div>
   <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة الكل (${a.forms} نموذج · ${a.pages} صفحة)</button></div></div>`;
-  return pmMonCard()+pmwCard()+pmdCard()+pmmCard()+yearCard+pmfFillCard()+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج — المعاينة بتطلع بشكل النموذج المعتمد، والشهر والسنة وطريقة التعبئة من كارت «الشهر والأيام» فوق. التوقيع فاضي للطباعة الورقية.</div>
-  <div class="grid" style="margin-top:8px">
-    <label>النموذج<select id="pmf_f">${opts}</select></label>
-  </div>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmfPreviewCtx()">معاينة وطباعة</button></div></div>`;
+  return pmMonCard();
 }
