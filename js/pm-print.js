@@ -397,13 +397,15 @@ function pmfPeriods(f,m,y,runs,yearText){
 function pmfReads(f,m,y,runs,yearText){
   const items=pmFormItems(f);
   const dim=new Date(y,m,0).getDate(),pad2=v=>String(v).padStart(2,'0');
-  /* أربعة أسابيع بس (زي ما طلب): 01–07 · 08–14 · 15–21 · 22–28 */
-  const weeks=[0,1,2,3].map(j=>{const a=j*7+1,b=Math.min(dim,(j+1)*7);return a>dim?'':(pad2(a)+'/'+pad2(m)+' – '+pad2(b)+'/'+pad2(m))});
+  /* أربعة أسابيع (01–07 · 08–14 · 15–21 · 22–28) + أسبوع خامس ضيق لأيام 29–31 لما الشهر يعدّي 28 يوم */
+  const weeks=[0,1,2,3,4].map(j=>{const a=j*7+1,b=Math.min(dim,(j+1)*7);return a>dim?null:(pad2(a)+'/'+pad2(m)+' – '+pad2(b)+'/'+pad2(m))}).filter(x=>x!==null);
   /* صفوف قصيرة وعمود قراءة ضيق وأعمدة أسابيع واسعة — نفس كثافة باقي النماذج المعتمدة */
   const sr=Math.max(26,Math.min(46,Math.round(330/Math.max(1,items.length))));
-  const head=`<tr style="height:34px"><th style="width:4%">م</th><th style="width:22%">القراءة</th>${weeks.map((w,j)=>`<th style="width:16.5%">الأسبوع ${['الأول','الثاني','الثالث','الرابع','الخامس'][j]}${w?'<div style="font-size:8.5px;font-weight:400;margin-top:1px" dir="ltr">'+w+'</div>':''}</th>`).join('')}<th style="width:12%">ملاحظات</th></tr>`;
+  const nW=weeks.length,wPct=Math.round(((100-4-22-12)/nW)*10)/10;
+  const wName=['الأول','الثاني','الثالث','الرابع','الخامس'];
+  const head=`<tr style="height:34px"><th style="width:4%">م</th><th style="width:22%">القراءة</th>${weeks.map((w,j)=>`<th style="width:${wPct}%">الأسبوع ${wName[j]}${w?'<div style="font-size:8.5px;font-weight:400;margin-top:1px" dir="ltr">'+w+'</div>':''}</th>`).join('')}<th style="width:12%">ملاحظات</th></tr>`;
   const iso=t=>esc(t).replace(/\(([^)]*[A-Za-z][^)]*)\)/g,'(\u2066$1\u2069)');
-  const body=items.map((t,i)=>`<tr style="height:${sr}px"><td>${i+1}</td><td class="it">${iso(t)}</td>${[0,1,2,3].map(()=>'<td class="box"></td>').join('')}<td class="box"></td></tr>`).join('');
+  const body=items.map((t,i)=>`<tr style="height:${sr}px"><td>${i+1}</td><td class="it">${iso(t)}</td>${weeks.map(()=>'<td class="box"></td>').join('')}<td class="box"></td></tr>`).join('');
   return `<div class="prpage ebt rd"><div class="ebt-doc" style="display:flex;flex-direction:column;min-height:1012px">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     <div style="flex:1;border:1px solid #1f4e79;border-top:0;padding:5px 8px;display:flex;flex-direction:column">
