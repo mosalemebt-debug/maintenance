@@ -83,7 +83,8 @@ function vMetrics(){
   const m=metM&&metMonths().includes(metM)?metM:metMonths()[0];
   const d=metData(m),snap=(typeof kpiSnap!=='undefined'?kpiSnap:[]).find(x=>x.id===m);
   const box=(v,l,sub,cls)=>`<div class="k ${cls||''}"><b>${v}</b>${l}${sub?`<div class="msg" style="font-size:11px;margin-top:2px">${sub}</div>`:''}</div>`;
-  const pctCls=v=>v===null?'':v>=85?'s-ok':v>=60?'s-warn':'s-bad';
+  const pctCls=v=>v===null||v===undefined?'':v>=85?'s-ok':v>=60?'s-warn':'s-bad';
+  const cls80=v=>v===null||v===undefined?'':v>=80?'s-ok':v>=60?'s-warn':'s-bad';
   const hrsTxt=h=>h===null?'—':(h<48?h.toFixed(1)+' ساعة':(h/24).toFixed(1)+' يوم');
   const daysTxt=v=>v===null?'—':(Math.abs(v)<1?(v*24).toFixed(1)+' ساعة':(v>0?'+':'')+v.toFixed(1)+' يوم');
   return `<div class="card"><div class="row">
@@ -129,9 +130,9 @@ function vMetrics(){
   <h4>٣) تفاصيل الشهر</h4>
   <div class="grid">
     ${box(d.nNew,'أعطال مسجلة','في الشهر')}
-    ${box(d.nClosed,'أعطال مغلقة','منها',d.closeRate!==null&&d.closeRate>=80?'s-ok':d.closeRate!==null&&d.closeRate>=60?'s-warn':'s-bad')}
-    ${box(d.closeRate===null?'—':d.closeRate+'%','نسبة الإغلاق','',d.closeRate!==null&&d.closeRate>=80?'s-ok':d.closeRate!==null&&d.closeRate>=60?'s-warn':'s-bad')}
-    ${box(d.slaPct===null?'—':d.slaPct+'%','الالتزام بالمهلة','من البلاغات المغلقة',d.slaPct!==null&&d.slaPct>=85?'s-ok':d.slaPct!==null&&d.slaPct>=60?'s-warn':'s-bad')}
+    ${box(d.nClosed,'أعطال مغلقة','منها',cls80(d.closeRate))}
+    ${box(d.closeRate===null?'—':d.closeRate+'%','نسبة الإغلاق','',cls80(d.closeRate))}
+    ${box(d.slaPct===null?'—':d.slaPct+'%','الالتزام بالمهلة','من البلاغات المغلقة',pctCls(d.slaPct))}
     ${box(money(d.cost),'تكلفة الشهر (ج.م)','قطع غيار + شركات')}
   </div>
   <div class="wrap" style="max-height:none"><table><tr><th>بند التكلفة</th><th>القيمة (ج.م)</th></tr>
