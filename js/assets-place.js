@@ -64,12 +64,98 @@ function plPage(f,r){
   return h;
 }
 /* معاينة الطباعة: صفحة لكل مكان */
-function plPrint(list){
+function plPrintFull(list){
   if(!list||!list.length){alert('مفيش أماكن للطباعة');return}
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
   o.innerHTML=`<div class="prtools"><b>صفحة المكان – معاينة قبل الطباعة (${list.length} صفحة)</b><div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div><div class="msg">كل مكان في صفحة لوحده. اطبع الورقة وامشي بيها على المكان وعلّم الموجود والناقص والزيادة.</div></div><div id="prpages">${list.map(p=>plPage(p.f,p.r)).join('')}</div>`;
   document.body.appendChild(o);
+  window.scrollTo(0,0);
+}
+
+/* ===== نسخة مضغوطة: مكانين أو أكتر في ورقة A4 واحدة (طباعة كل الأماكن) ===== */
+/* بلوك مكان واحد بشكل مضغوط: سطر عنوان + جدول واحد (فيه التكييف) + سطر توقيعات */
+function plBlock(f,r){
+  const list=plAssets(f,r);
+  const eq=list.filter(a=>!isAC(a)).sort((x,y)=>String(x.type||'').localeCompare(String(y.type||''),'ar')||String(x.name||'').localeCompare(String(y.name||''),'ar'));
+  const ac=list.filter(a=>isAC(a)).sort((x,y)=>String(x.code||'').localeCompare(String(y.code||''),'en',{numeric:true}));
+  const tot=eq.reduce((t,a)=>t+plQty(a),0),bad=eq.filter(a=>assetStats(a).st!=='شغال').length;
+  const lbl=[fixFloor(f),r].filter(Boolean).join(' › ')||'بدون مكان';
+  const rows=[];
+  eq.forEach((a,i)=>{const st=effCond({a,...assetStats(a)});
+    rows.push(`<tr><td>${i+1}</td><td style="text-align:right">${esc(a.name)}${a.notes?' <span class="g">('+esc(a.notes)+')</span>':''}</td><td>${esc(a.code||'')}</td><td>${plQty(a)}</td><td>${esc(st)}</td><td></td><td></td><td></td><td></td></tr>`)});
+  ac.forEach((a,i)=>{const st=effCond({a,...assetStats(a)}),cap=[+a.cap?a.cap:'',a.capu||''].filter(Boolean).join(' ');
+    rows.push(`<tr><td>${eq.length+i+1}</td><td style="text-align:right">تكييف ${esc([a.brand,a.model].filter(Boolean).join(' '))}${a.notes?' <span class="g">('+esc(a.notes)+')</span>':''}</td><td>${esc(a.code||'')}</td><td>1</td><td>${esc(st)}</td><td></td><td></td><td></td><td>${esc(cap)}</td></tr>`)});
+  const n=rows.length;
+  return `<div class="plc" data-rows="${n}">
+  <div class="plh"><b>${esc(lbl)}</b><span>${eq.length} صنف · ${tot} قطعة · ${bad} معطل${ac.length?' · '+ac.length+' تكييف':''} · ${dFmt(ymd(new Date()))}</span></div>
+  <table><colgroup><col style="width:4%"><col style="width:34%"><col style="width:13%"><col style="width:6%"><col style="width:10%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"></colgroup>
+  <thead><tr><th>#</th><th>الصنف</th><th>الكود</th><th>العدد</th><th>الحالة</th><th>موجود</th><th>ناقص</th><th>زيادة</th><th>ملاحظة</th></tr></thead>
+  <tbody>${n?rows.join(''):'<tr><td colspan="9">مفيش أصول مسجلة على المكان ده</td></tr>'}</tbody>
+  </table>
+  <div class="pls">توقيع الفني: <span class="ln"></span> &nbsp; توقيع المشرف: <span class="ln"></span> &nbsp; التاريخ: <span class="ln sm"></span></div>
+  </div>`;
+}
+/* توزيع الأماكن على صفحات بقياس الارتفاع الحقيقي لكل بلوك (أدق من التقدير) */
+const PL_PAGE_PX=1060;   /* ارتفاع المحتوى المطبوع: A4 297مم − هوامش 7مم من فوق وتحت */
+function plPackByHeight(blocks,cap){
+  const pages=[];let cur=[],used=0;
+  blocks.forEach(b=>{
+    if(cur.length>=4||(cur.length&&used+b.h>cap)){pages.push(cur);cur=[];used=0}
+    cur.push(b);used+=b.h;
+  });
+  if(cur.length)pages.push(cur);
+  return pages;
+}
+/* المعاينة والطباعة: مكان واحد = الصفحة الكاملة القديمة زي ما هي، أكتر من مكان = نسخة مضغوطة */
+function plPrint(list){
+  if(!list||!list.length){alert('مفيش أماكن للطباعة');return}
+  if(list.length<=1)return plPrintFull(list);
+  const old=document.getElementById('prv');if(old)old.remove();
+  const css=`.plpage{background:#fff;width:794px;max-width:100%;margin:0 auto 12px;padding:10px;box-sizing:border-box;direction:rtl;font-family:"Segoe UI",Tahoma,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .plc{border:1px solid #000;margin:0 0 5px;font-size:8.5px;line-height:1.25;color:#000;width:100%}
+  .plc .plh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;background:#eee;border-bottom:1px solid #000;padding:2px 4px}
+  .plc .plh b{font-size:10px}
+  .plc .plh span{font-size:8px;white-space:nowrap}
+  .plc table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
+  .plc th,.plc td{border:1px solid #000;padding:2px 3px;font-size:8.5px;text-align:center;white-space:normal;word-break:break-word;vertical-align:middle;background:#fff;color:#000}
+  .plc th{background:#e4e4e4;font-size:8.5px;font-weight:700}
+  .plc .pls{border-top:1px solid #000;padding:2px 4px;font-size:8px}
+  .plc .pls .ln{display:inline-block;min-width:90px;border-bottom:1px dotted #000}
+  .plc .pls .ln.sm{min-width:60px}
+  .plc .g{color:#555}
+  @media print{
+    @page{size:A4 portrait;margin:7mm}
+    body>*:not(#prv){display:none!important}
+    #prv .prtools{display:none!important}
+    #prv{position:static!important;inset:auto!important;background:#fff!important;padding:0!important;overflow:visible!important;z-index:auto!important}
+    #prv .plpage{width:auto!important;max-width:none!important;margin:0!important;padding:0!important;break-after:page;page-break-after:always}
+    #prv .plpage:last-child{break-after:auto;page-break-after:auto}
+    #prv .plc{break-inside:avoid;page-break-inside:avoid}
+  }`;
+  const o=document.createElement('div');o.id='prv';
+  o.innerHTML='<div class="prtools"></div><div id="prpages"></div>';
+  document.body.appendChild(o);
+  const st=document.getElementById('plcss');if(st)st.remove();
+  const sc=document.createElement('style');sc.id='plcss';sc.textContent=css;document.head.appendChild(sc);
+  /* ١) نبني البلوكات في مكان مخفي ونقيس ارتفاعها بعرض الورقة الحقيقي */
+  const holder=document.createElement('div');
+  holder.style.cssText='position:absolute;left:-99999px;top:0;width:741px;background:#fff';
+  holder.innerHTML=list.map(p=>plBlock(p.f,p.r)).join('');
+  document.body.appendChild(holder);
+  let blocks=[];
+  try{
+    blocks=[...holder.children].map((el,i)=>({f:list[i].f,r:list[i].r,el:el.cloneNode(true),h:el.getBoundingClientRect().height||el.offsetHeight||140}));
+  }catch(e){blocks=list.map(p=>({f:p.f,r:p.r,el:null,h:140}))}
+  holder.remove();
+  if(!blocks.length){alert('مفيش حاجة تتطبع');return}
+  /* ٢) نوزع على صفحات بسعة الارتفاع الحقيقي، وبحد أقصى ٤ أماكن في الصفحة */
+  const pages=plPackByHeight(blocks,PL_PAGE_PX);
+  const per=pages.map(p=>p.length);
+  o.querySelector('.prtools').innerHTML=`<b>طباعة كل الأماكن — نسخة مضغوطة (${pages.length} ورقة لـ${list.length} مكان)</b>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div>
+  <div class="msg">الصغير ٤ في الورقة، والمتوسط ٣، والكبير ٢ — التوزيع محسوب على ارتفاع كل مكان. كل مكان ليه جدوله وتوقيعاته، والأعمدة: الصنف · الكود · العدد · الحالة · موجود · ناقص · زيادة · ملاحظة. عدد الأماكن في كل ورقة: ${per.join(' · ')}</div>`;
+  o.querySelector('#prpages').innerHTML=pages.map(pg=>`<div class="plpage">${pg.map(b=>b.el?b.el.outerHTML:plBlock(b.f,b.r)).join('')}</div>`).join('');
   window.scrollTo(0,0);
 }
 function plPick(k){plSel=k;render()}
