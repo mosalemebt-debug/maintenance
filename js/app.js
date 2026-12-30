@@ -14,11 +14,11 @@ async function init(){
   sub('notices',s=>{notices=s.docs.map(d=>normN({id:d.id,...d.data()})).sort((a,b)=>a.n-b.n);window._noticesReady=true;clearTimeout(t);renderSoon()});
   sub('purchases',s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.k-b.k);renderSoon()});
   sub('rounds',s=>{rounds={};s.docs.forEach(d=>rounds[d.id]=d.data());renderSoon()});
-  sub('settings',s=>{settings={};s.docs.forEach(d=>settings[d.id]=d.data());applyAssetLists();renderSoon()});
+  sub('settings',s=>{settings={};s.docs.forEach(d=>settings[d.id]=d.data());applyAssetLists();renderSoon();setTimeout(pmapRun,600)});
   sub('auditLog',s=>{auditLog=s.docs.map(d=>d.data()).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
   sub('jobsheets',s=>{jobsheets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>num(a.no)-num(b.no));renderSoon()});
   sub('assetLog',s=>{assetLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
-  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon()});
+  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon();setTimeout(pmapRun,800)});
   attSub();
   sub('stock',s=>{stock=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));renderSoon()});
   sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!(typeof pmFridgeSeedTask==='function'&&pmFridgeSeedTask(t))).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
@@ -33,6 +33,7 @@ async function init(){
   sub('gasLog',s=>{gasLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));renderSoon()});
   sub('kpiSnap',s=>{kpiSnap=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.m||'').localeCompare(String(a.m||'')));renderSoon()});
   if(window.ROLE==='admin'&&typeof linkSub==='function')linkSub();
+  setTimeout(pmapRun,2500);
 }
 /* الحضور: المدير بيشوف الكل، وأي حساب تاني بيقرأ سجله هو بس (الاستعلام نفسه مقصور على إيميله) */
 function attSub(){
@@ -118,4 +119,88 @@ async function addNotice(o){
   notices.push({id,...d});
   await db.collection('notices').doc(id).set(d);
   return {id,...d};
+}
+/* ===== ترحيل يعمل مرة واحدة: توحيد أسماء الأماكن على القايمة الرسمية (معتمد ٣٠/١٢/٢٠٢٦) =====
+   بيشتغل تلقائي بعد تحميل البيانات، مرة واحدة بس (علامة settings.migr.places)، وبيتحقق قبل كل تعديل.
+   مفيش أي شاشة ليه: المدير بيفتح البرنامج عادي وبيلاقي رسالة «تم توحيد أسماء الأماكن». */
+const PMAP_VER=1;
+const PMAP_FIX=[
+ ['الدور الأرضي','الطواريء','الدور الأرضي','الطوارئ'],
+ ['الدور الأرضي','الصيدالية','الدور الأرضي','الصيدلية'],
+ ['الدور الأرضي','الريسبشن 1','الدور الأرضي','ريسبشن'],
+ ['الدور الأرضي','الريسبشن 2','الدور الأرضي','ريسبشن'],
+ ['الدور الأرضي','الريسبشن 3','الدور الأرضي','ريسبشن'],
+ ['الدور الأول','حسابات مرضى','الدور الأول','غرفة الحسابات'],
+ ['الدور الأول','ريسبشن العيادات','الدور الأول','ريسبشن العيادات والطرقة'],
+ ['الدور الأول','غرف نواب','الدور الأول','غرفة نواب 1'],
+ ['الدور الثاني','استراحه الدور الثاني','الدور الثاني','طرقة واستراحة الدور الثاني'],
+ ['الدور الثاني','استراحه العمليات','الدور الثاني','استراحة أطباء العمليات'],
+ ['الدور الثاني','تحضير وافاقه','الدور الثاني','تحضير وإفاقة عمليات'],
+ ['الدور الثاني','مخزن ادوية فرعي','الدور الثاني','مخزن الأدوية']];
+const PMAP_CODE={
+ 'EP-01':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'EP-02':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'EP-03':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'EP-04':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'EP-07':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'FA-01':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'GEN-01':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'GEN-02':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'LT-56':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'LT-57':['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ 'FP-01':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'FP-02':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'TK-01':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'TK-02':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'TK-03':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'PUMP-01':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'PUMP-02':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'CB-23':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'CB-24':['الدور الأرضي','غرفة المضخات والخزانات'],
+ 'GAS-01':['الدور الأرضي','محطة الغازات الطبية'],
+ 'LIFT-01':['الدور الأرضي','المصعد'],
+ 'LT-55':['الدور الأرضي','المصعد'],
+ 'EP-05':['الدور الأول','لوحة كهرباء – الدور الأول'],'EP-08':['الدور الأول','لوحة كهرباء – الدور الأول'],
+ 'EP-06':['الدور الثاني','لوحة كهرباء – الدور الثاني'],'EP-09':['الدور الثاني','لوحة كهرباء – الدور الثاني'],'EP-10':['الدور الثاني','لوحة كهرباء – الدور الثاني'] };
+const PMAP_NEW=[
+ ['الدور الأرضي','غرفة الكهرباء والمولدات'],
+ ['الدور الأرضي','غرفة المضخات والخزانات'],
+ ['الدور الأرضي','محطة الغازات الطبية'],
+ ['الدور الأرضي','المصعد'],
+ ['الدور الأول','لوحة كهرباء – الدور الأول'],
+ ['الدور الثاني','لوحة كهرباء – الدور الثاني'],
+ ['الدور الأول','غرفة 100'],
+ ['الدور الأول','حمام 100'],
+ ['الدور الأول','مكتب مديرة الفندقة'] ];
+const PMAP_DEL=[["الدور الثاني","عام"],["الدور الثاني","الدور الأرضي"]];
+let pmapBusy=false;
+/* مفتاح المكان محلي (مش معتمد على ملفات الأصول التانية) */
+const pmapNK=s=>String(s==null?'':s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\sـ]/g,'');
+const pmapKey=(f,p)=>pmapNK(typeof fixFloor==='function'?fixFloor(f):f)+'|'+pmapNK(String(p==null?'':p).replace(/\(.*?\)/g,'').replace(/غرف[ةه]?/g,'').replace(/[\s\-–_]+/g,'')).replace(/ه/g,'');
+async function pmapRun(){
+  if(pmapBusy||window.ROLE!=='admin')return;
+  if(!db||!assets.length)return;
+  if(!((settings.locations||{}).rows||[]).length)return;      /* ميفضلش يكتب قايمة بديلة من الكود */
+  if(+((settings.migr||{}).places||0)>=PMAP_VER)return;
+  pmapBusy=true;
+  try{
+    const rows=locRows().slice(),have=new Set(rows.map(x=>pmapKey(x.f,x.r))),mv=[];
+    assets.forEach(a=>{
+      const c=PMAP_CODE[String(a.code||'').trim()];
+      let t=c?{f:c[0],r:c[1]}:null;
+      if(!t){const hit=PMAP_FIX.find(x=>pmapKey(x[0],x[1])===pmapKey(a.f,a.r));if(hit)t={f:hit[2],r:hit[3]}}
+      if(!t)return;
+      const loc=t.f+' – '+t.r;
+      if(String(a.loc||'')===loc&&fixFloor(a.f)===t.f&&String(a.r||'')===t.r)return;
+      mv.push({id:a.id,f:t.f,r:t.r,loc});
+    });
+    const adds=[];PMAP_NEW.forEach(([f,r])=>{if(!have.has(pmapKey(f,r))){adds.push({b:LOC_B,f,d:'',r});have.add(pmapKey(f,r))}});
+    const del=new Set(PMAP_DEL.map(([f,r])=>pmapKey(f,r)));
+    const keep=[...rows,...adds].filter(x=>!del.has(pmapKey(x.f,x.r)));
+    if(mv.length)for(let i=0;i<mv.length;i+=15)await Promise.all(mv.slice(i,i+15).map(x=>db.collection('assets').doc(x.id).update({f:x.f,r:x.r,loc:x.loc,b:LOC_B})));
+    if(keep.length!==rows.length)await saveSet('locations',{rows:keep});
+    await saveSet('migr',{...(settings.migr||{}),places:PMAP_VER});
+    if(mv.length||keep.length!==rows.length){if(typeof plSel!=='undefined')plSel='';toast('تم توحيد أسماء الأماكن ✓ ('+mv.length+' حركة، '+adds.length+' مكان جديد)');renderSoon()}
+  }catch(e){console.warn('pmap',e)}
+  pmapBusy=false;
 }
