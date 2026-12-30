@@ -170,35 +170,31 @@ function pmRow(x){
   const st=x.off?['موقوف','s-bad']:x.conf?['تعارض','s-bad']:x.late?['متأخرة','s-bad']:x.week?['مستحقة','s-warn']:['منتظمة','s-ok'];
   return `<tr><td><b>${esc(t.code||'')}</b><div class="msg">${esc(t.source||'')}</div></td><td class="l">${esc(t.task)}<div class="msg">${esc(t.system||'')}${t.assetCode?' · أصل '+esc(t.assetCode):''}${t.planRef?' · بند '+esc(t.planRef):''}${t.guideRef?' · '+esc(t.guideRef):''}</div></td>
   <td>${esc(t.freq||'')}${+t.everyN>1?' × '+t.everyN:''}</td><td>${(()=>{const tn=pmTechFor(t,x.due);return (tn?esc(tn)+'<div class="msg">'+esc(t.executor||'')+'</div>':esc(t.executor||'')+(v?'<div class="msg">'+esc(v.name)+'</div>':''))})()}</td><td>${last?fd(last.doneAt||last.due):'—'}</td><td class="${x.late?'s-bad':''}">${fd(x.due)}</td><td class="${st[1]}">${st[0]}</td>
-  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmPrintForm('${t.id}')">نموذج</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
+  <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
 }
 function vPM(){
   if(!pmYearPicked)return pmYearCard();
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
-  const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','الطباعة والنماذج'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
+  const tabs=[['week','هذا الأسبوع'],['forms','الطباعة والنماذج'],['fill','ملء تلقائي لنماذج مختارة'],['filled','النماذج الممتلئة'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
   let h=pmYearBar()+`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
     h+=pmYearSummary();
     if(pmYearGet()!==new Date().getFullYear())h+=`<div class="card s-warn"><b>تبويب «هذا الأسبوع» بيحسب أسبوع اليوم الحقيقي (${fd(ws)} → ${fd(we)})</b><div class="msg">السنة المختارة ${pmYearGet()} بتخص التنفيذ والطباعة والملء. لو عايز تشوف استحقاقات سنة ${pmYearGet()} نفسها، استخدم «الطباعة والنماذج».</div></div>`;
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
-    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn" onclick="pmfWeekPrint()">طباعة نماذج الأسبوع</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
+    <div class="row" style="margin-top:8px"><button class="btn" onclick="pmAddDlg()">إضافة مهمة</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
     const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
     const mDue=tasks.filter(t=>t.active!==false).length;
     const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
-    h+=pmBfCard();
     const nm=new Date(),mLabel=MONTH_AR[nm.getMonth()]+' '+nm.getFullYear();
     h+=`<div class="card"><b>نسبة إنجاز شهر ${mLabel}: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
     <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div></div>`;
     h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">خطة الأسبوع: من اليوم ${fd(ws)} → ${fd(we)} — مرتبة بتاريخ التنفيذ (الأقرب أولًا)، والمتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
   }
-  if(pmTab==='all'){
-    h+=`<div class="card addf"><b>مهمة وقائية جديدة</b>${pmForm()}</div>`;
-    h+=pmFilter();
-    h+=`<div class="card wrap"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${tasks.filter(pmOK).map(pmInfo).map(pmRow).join('')||'<tr><td colspan="8">لا توجد مهام — ابدأ بـ«استيراد مهام الخطة»</td></tr>'}</table></div>`;
-  }
   if(pmTab==='forms')h+=vPMForms();
+  if(pmTab==='fill')h+=vPMAutoFill();
+  if(pmTab==='filled')h+=vPMFilled();
   if(pmTab==='techs')h+=vPMTechs();
       if(pmTab==='cover')h+=vPMCoverage();
     if(pmTab==='gas')h+=vGas();
@@ -240,6 +236,13 @@ async function pmSave(id,pfx){
 }
 async function pmToggle(id){const t=tasks.find(x=>x.id===id);if(!t)return;
   const o={active:!(t.active!==false)};await db.collection('tasks').doc(id).update(o);toast(o.active?'تم تفعيل المهمة':'تم إيقاف المهمة');render()}
+/* إضافة مهمة وقائية من غير تبويب «كل المهام» */
+function pmAddDlg(){
+  const old=document.getElementById('mad');if(old)old.remove();
+  const d=document.createElement('div');d.id='mad';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
+  d.innerHTML=`<div class="card" style="max-width:820px;margin:16px auto"><b>مهمة وقائية جديدة</b>${pmForm()}<div class="row" style="margin-top:8px"><button class="btn alt" onclick="document.getElementById('mad').remove()">إلغاء</button></div></div>`;
+  document.body.appendChild(d);
+}
 function pmEdit(id){
   const t=tasks.find(x=>x.id===id);if(!t)return;
   const d=document.createElement('div');d.id='md';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:12px';
@@ -263,7 +266,7 @@ function pmRunDlg(id,due){
   ${tank?`<label>نتيجة تحليل المياه<select id="run_test"><option value="">— لم يُرفع بعد —</option><option>مطابق</option><option>غير مطابق</option></select></label><label>المعمل<input id="run_lab"></label>`:''}
   </div>
   <label style="margin-top:8px">ملاحظات<textarea id="run_note" rows="2" style="min-width:0"></textarea></label>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunSave('${t.id}','${due||i.due}')">حفظ التنفيذ</button><button class="btn alt" onclick="pmPrintForm('${t.id}')">🖨 طباعة النموذج</button><button class="btn alt" onclick="attPick('${t.id}','taskRun')">📎 إرفاق صورة/ملف</button><button class="btn alt" onclick="closeEdit()">إلغاء</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmRunSave('${t.id}','${due||i.due}')">حفظ التنفيذ</button><button class="btn alt" onclick="attPick('${t.id}','taskRun')">📎 إرفاق صورة/ملف</button><button class="btn alt" onclick="closeEdit()">إلغاء</button></div>
   <div id="run_att" class="msg">${attList(t.id)}</div></div>`;
   document.body.appendChild(d);
 }
@@ -538,6 +541,163 @@ function pmBfStats(plan){
 }
 function pmBfAudit(action,label,ch){
   try{db.collection('auditLog').doc('a'+Date.now()+Math.random().toString(36).slice(2,6)).set({at:new Date().toISOString(),by:window.USER_EMAIL||'',col:'taskRuns',id:'',label:label,action:action,ch:ch||null})}catch(e){}
+}
+/* ================= النماذج الممتلئة — اللي اتنفذ فعلاً وجاهز للطباعة ================= */
+let pmFl={m:0,y:0};
+function pmFlCtx(){
+  const n=new Date();
+  if(!pmFl.m)pmFl.m=n.getMonth()+1;
+  if(!pmFl.y)pmFl.y=(typeof pmYearGet==='function'?pmYearGet():n.getFullYear());
+  return {m:pmFl.m,y:pmFl.y};
+}
+function pmFlSet(k,v){
+  if(k==='m'&&+v)pmFl.m=+v;
+  if(k==='y'&&+v){pmFl.y=+v;if(typeof pmYearSeed==='function')pmYearSeed(+v)}
+  render();
+}
+/* كل نموذج وعدد تنفيذاته في الشهر المختار — النموذج «ممتلئ» لو عليه تنفيذ واحد على الأقل */
+function pmFlRows(m,y){
+  const ord={'يومي':0,'أسبوعي':1,'شهري':2,'سنوي':3};
+  const pre=String(y)+'-'+String(m).padStart(2,'0');
+  const R=(typeof taskRuns!=='undefined'&&taskRuns)?taskRuns:[];
+  return pmYearForms().map(f=>{
+    const ids=new Set(pmFormTasks(f).map(t=>t.id));
+    const rs=R.filter(r=>ids.has(r.taskId)&&String(r.doneAt||'').slice(0,7)===pre);
+    return {f,n:rs.length,last:rs.length?rs.map(r=>String(r.doneAt||'').slice(0,10)).sort().pop():'',cad:pmfCadOf(f)};
+  }).sort((a,b)=>(ord[a.cad]==null?9:ord[a.cad])-(ord[b.cad]==null?9:ord[b.cad])
+    ||String(a.f.fam||'').localeCompare(String(b.f.fam||''),'ar')
+    ||String(a.f.name||'').localeCompare(String(b.f.name||''),'ar'));
+}
+function pmFlPrintOne(fid,m,y){pmfPreview(fid,m,y)}
+function pmFlPrintMonth(m,y){
+  const filled=pmFlRows(m,y).filter(x=>x.n>0);
+  if(!filled.length){alert('مفيش نماذج ممتلئة في الشهر ده — سجل تنفيذ الأول.');return}
+  const yr=String(y);
+  const allRuns=(typeof taskRuns!=='undefined'&&taskRuns)?taskRuns.filter(r=>String(r.doneAt||'').slice(0,4)===yr):[];
+  const html=filled.map(({f})=>{
+    const perMonth=(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
+    const ids=new Set(pmFormTasks(f).map(t=>t.id));
+    const runs=perMonth?pmFormRuns(f,m,y):allRuns.filter(r=>ids.has(r.taskId));
+    return pmfSheet(f,m,y,yr,runs).replace('class="prpage ebt"','class="prpage ebt '+((f.layout==='daily'||f.layout==='read')?'pp':'pl')+'"');
+  }).join('');
+  const old=document.getElementById('prv');if(old)old.remove();
+  const o=document.createElement('div');o.id='prv';
+  o.innerHTML=`<div class="prtools"><b>النماذج الممتلئة — شهر ${MONTH_AR[m-1]} ${y}</b>
+  <div class="msg">${filled.length} نموذج ممتلئ · ${(html.match(/class="prpage/g)||[]).length} صفحة — النماذج اللي عليها تنفيذ مسجل في الشهر ده بس، والخانات متعلّمة ✓ من التنفيذ.</div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div id="prpages">${html}</div>`;
+  document.body.appendChild(o);
+  try{pmFitPages(true)}catch(e){}
+}
+function vPMFilled(){
+  const {m,y}=pmFlCtx();
+  const rows=pmFlRows(m,y),filled=rows.filter(x=>x.n>0);
+  const body=rows.map(x=>`<tr>
+    <td class="l">${esc(x.f.name)}</td>
+    <td style="font-size:12px">${esc(x.cad||'')}</td>
+    <td style="font-size:12px">${esc(x.f.fam||'')}</td>
+    <td dir="ltr" style="font-size:11px">${esc(pmFormCode(x.f)||x.f.code||'')}</td>
+    <td>${x.n?('<b>'+x.n+'</b>'):'<span class="msg">—</span>'}</td>
+    <td dir="ltr" style="font-size:12px">${x.last?esc(x.last):'—'}</td>
+    <td>${x.n?'<span class="s-ok">ممتلئ</span>':'<span class="msg">لسه فاضي</span>'}</td>
+    <td>${x.n?`<button class="btn sm alt" onclick="pmFlPrintOne('${esc(x.f.id)}',${m},${y})">طباعة</button>`:''}</td></tr>`).join('');
+  return `<div class="card"><b>النماذج الممتلئة — جاهزة للطباعة</b>
+  <div class="msg">كل نموذج اتسجل عليه تنفيذ بيظهر هنا أوتوماتيك بعد ما تدوس «تم» في صفحة «هذا الأسبوع» — مفيش خطوة ترحيل. تختار الشهر والسنة، وتطبع نموذج واحد أو الشهر كله بالخانات المتعلّمة ✓.</div>
+  <div class="row" style="margin-top:8px">
+    <label>الشهر<select onchange="pmFlSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+    <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmFlSet('y',this.value)"></label>
+    <button class="btn" ${filled.length?'':'disabled'} onclick="pmFlPrintMonth(${m},${y})">طباعة نماذج الشهر الممتلئة (${pmfPageCount(filled)} صفحة)</button>
+  </div>
+  <div class="msg" style="margin-top:6px"><b>${filled.length}</b> نموذج ممتلئ من ${rows.length} في ${MONTH_AR[m-1]} ${y}${filled.some(x=>pmfSplit(x.f))?' · منهم '+filled.filter(x=>pmfSplit(x.f)).length+' نموذج بيتطبع على صفحتين':''}</div></div>
+  <div class="card wrap"><table><tr>${['النموذج','الدورية','التخصص','الكود','تنفيذات الشهر','آخر تنفيذ','الحالة',''].map(h=>`<th>${h}</th>`).join('')}</tr>${body||'<tr><td colspan="8">مفيش نماذج معتمدة ليها بنود في الخطة</td></tr>'}</table></div>`;
+}
+/* ================= ملء تلقائي لنماذج مختارة (سنة كاملة بنموذج واحد) ================= */
+let pmAf={form:'',year:0,res:'تم',tech:'auto',techName:''};
+function pmAfForms(){return pmBfFormsList()}
+function pmAfCtx(){
+  const L=pmAfForms();
+  const id=pmAf.form||((L[0]||{}).id||'');
+  const f=L.find(x=>x.id===id)||L[0]||null;
+  const y=+pmAf.year||(typeof pmYearGet==='function'?pmYearGet():new Date().getFullYear());
+  return {f,y,L};
+}
+/* بنود النموذج = المهام النشطة اللي بتتطبع فيه (نفس قاعدة الطباعة) */
+function pmAfTasks(fid){
+  return pmBfTasks().filter(t=>{const f=pmBfFormOf(t);return !!(f&&String(f.id)===String(fid))});
+}
+/* التنفيذات الناقصة في السنة كلها: من ١ يناير لـ٣١ ديسمبر، وبس الاستحقاقات اللي ملهاش تنفيذ */
+function pmAfPlan(){
+  const {f,y}=pmAfCtx();
+  if(!f)return [];
+  return pmBfPlan(String(y)+'-01-01',String(y)+'-12-31',pmAfTasks(f.id));
+}
+const pmAfBy=(t,d)=>{
+  if(pmAf.tech==='name'){const n=String(pmAf.techName||'').trim();if(n)return n}
+  if(typeof PM_TECHS_ON!=='undefined'&&PM_TECHS_ON){const n=pmTechFor(t,d);if(n)return n}
+  if(t.executor==='شركة')return (pmVend(t.vendorId)||{}).name||'';
+  return String(t.executor||'').trim();
+};
+function vPMAutoFill(){
+  const {f,y,L}=pmAfCtx();
+  if(!f)return '<div class="card">مفيش نماذج ليها بنود نشطة في الخطة — استورد مهام الخطة الأول.</div>';
+  const plan=pmAfPlan();
+  const nT=new Set(plan.map(x=>x.t.id)).size;
+  const items=pmAfTasks(f.id);
+  const prev=plan.slice(0,120).map(({t,d})=>`<tr><td dir="ltr" style="white-space:nowrap;font-size:12px">${esc(d)}</td><td style="font-size:12px;white-space:nowrap">${esc(t.code||'')}</td><td class="l" style="font-size:12px">${esc(t.task||'')}</td><td style="font-size:11px">${esc(t.system||'')}</td><td style="font-size:12px">${esc(pmAfBy(t,d)||'—')}</td><td style="font-size:12px">${esc(pmAf.res)}</td></tr>`).join('');
+  const techBox=pmAf.tech==='name'?`<label>اسم المنفّذ<input id="af_name" data-keep="1" value="${esc(pmAf.techName)}" onchange="pmAf.techName=this.value;render()"></label>`:'';
+  return `<div class="card"><b>ملء تلقائي لنموذج — سنة كاملة</b>
+  <div class="msg">اختار النموذج والسنة، والبرنامج بيسجل التنفيذ عند <b>كل استحقاق</b> في السنة دي مرة واحدة: من ١ يناير لـ٣١ ديسمبر، كل بند بدوريته (يومي أو أسبوعي أو شهري). اللي متسجل قبل كده مش بيتكرر، فلو دُست تاني مش هيكتب حاجة.</div>
+  <div class="grid" style="margin-top:8px">
+    <label style="flex:2 1 280px">النموذج<select onchange="pmAf.form=this.value;render()">${L.map(x=>`<option value="${esc(x.id)}" ${x.id===f.id?'selected':''}>${esc(x.name)} — ${esc(x.cad||'')}${x.code?' · '+esc(x.code):''}</option>`).join('')}</select></label>
+    <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmAf.year=+this.value;if(typeof pmYearSeed==='function')pmYearSeed(+this.value);render()"></label>
+    <label>النتيجة<select onchange="pmAf.res=this.value;render()">${['تم','تم بملاحظة'].map(x=>`<option ${pmAf.res===x?'selected':''}>${x}</option>`).join('')}</select></label>
+    <label>المنفّذ<select onchange="pmAf.tech=this.value;render()"><option value="auto" ${pmAf.tech==='auto'?'selected':''}>حسب تخصص البند وتاريخه</option><option value="name" ${pmAf.tech==='name'?'selected':''}>اسم واحد لكل التنفيذات</option></select></label>
+    ${techBox}
+  </div>
+  <div class="grid" style="margin-top:10px">
+    <div class="k ${plan.length?'s-warn':'s-ok'}"><b>${plan.length}</b>تنفيذ هيتسجل</div>
+    <div class="k"><b>${items.length}</b>بند في النموذج</div>
+    <div class="k"><b>${nT}</b>بند ناقص</div>
+    <div class="k"><b>${plan.length?fd(plan[0].d):'—'}</b>أول تاريخ</div>
+    <div class="k"><b>${plan.length?fd(plan[plan.length-1].d):'—'}</b>آخر تاريخ</div>
+  </div>
+  ${plan.length?'':`<div class="card s-ok" style="margin-top:8px;padding:8px"><b>النموذج مليان بالفعل في ${y}</b><div class="msg">كل استحقاقات النموذج في السنة دي ليها تنفيذ مسجل — مفيش حاجة هتتكتب.</div></div>`}
+  <div class="s-warn" style="padding:8px;border-radius:8px;margin-top:10px;font-size:13px">قبل أي كتابة بتتنزل نسخة احتياطية كاملة، وكل تنفيذ بيتسجل بتاريخ استحقاقه ومتعلم في السجل إنه <b>ملء تلقائي — دفعة واحدة</b>. النماذج اللي ملهاش بنود في الخطة مش بتظهر هنا، ونماذج «متابعة الخطة» بتتملي من تبويبها.</div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><span class="msg" id="afp"></span><button class="btn" ${plan.length?'':'disabled'} onclick="pmAfRun()">${plan.length?'املا النموذج للسنة ('+plan.length+' تنفيذ)':'مفيش حاجة تتملي'}</button></div></div>
+  ${plan.length?`<div class="card"><b>معاينة اللي هيتكتب</b><div class="msg">أول ${Math.min(120,plan.length)} سطر من ${plan.length} — تاريخ التنفيذ = تاريخ استحقاق البند.</div>
+  <div class="wrap" style="max-height:300px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px"><table><tr><th>تاريخ التنفيذ</th><th>الكود</th><th>البند</th><th>النظام</th><th>المنفّذ</th><th>النتيجة</th></tr>${prev}</table></div></div>`:''}`;
+}
+async function pmAfRun(){
+  const {f,y}=pmAfCtx();
+  if(!f){alert('اختار النموذج');return}
+  const plan=pmAfPlan();
+  if(!plan.length){alert('مفيش حاجة تتملي — النموذج مليان بالفعل في '+y);return}
+  const res=pmAf.res||'تم';
+  if(!confirm('هيتم تسجيل '+plan.length+' تنفيذ في نموذج «'+f.name+'» لسنة '+y+' كاملة ('+new Set(plan.map(x=>x.t.id)).size+' بند).\nهتنزل نسخة احتياطية الأول. تكمل؟'))return;
+  try{
+    const bd=bkData();
+    dl('نسخة_احتياطية_قبل_ملء_تلقائي_'+ymd(new Date())+'.json',new Blob([JSON.stringify(bd)],{type:'application/json'}));
+    try{localStorage.setItem('lastBackup',ymd(new Date()))}catch(e){}
+  }catch(e){alert('مش هينفع نكمل من غير نسخة احتياطية: '+(e&&e.message||e));return}
+  const batch='af'+Date.now();
+  const note='⏪ ملء تلقائي — نموذج «'+f.name+'» لسنة '+y+' — دفعة واحدة';
+  window.NOLOG=true;
+  let done=0;
+  for(let i=0;i<plan.length;i+=15){
+    const part=plan.slice(i,i+15);
+    await Promise.all(part.map(({t,d})=>{
+      const rid='tr'+Date.now()+'-'+DEV+'-'+Math.random().toString(36).slice(2,6);
+      const o={taskId:t.id,due:d,doneAt:d,by:pmAfBy(t,d),result:res,values:{},note,bf:batch,at:new Date().toISOString()};
+      taskRuns.unshift({id:rid,...o});
+      return db.collection('taskRuns').doc(rid).set(o).catch(()=>{});
+    }));
+    done+=part.length;
+    const p=document.getElementById('afp');if(p)p.textContent='جاري التسجيل… '+done+' / '+plan.length;
+  }
+  window.NOLOG=false;
+  pmBfAudit('ملء تلقائي لنموذج','ملء تلقائي: '+f.name+' لسنة '+y+' — '+plan.length+' تنفيذ ('+new Set(plan.map(x=>x.t.id)).size+' بند، نتيجة '+res+') — الدفعة '+batch);
+  toast('اتسجل '+plan.length+' تنفيذ في «'+f.name+'» ✓');
+  render();
 }
 /* ============ شاشة الفنيين: مين بيتكتب اسمه في النماذج وإمتى ============ */
 function vPMTechs(){

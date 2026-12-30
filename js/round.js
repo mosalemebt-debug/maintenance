@@ -33,12 +33,13 @@ function roundTable(d,withOpen){
   const bad=Object.values(fullMarks(d)).filter(x=>x==='✗').length;
   const stTxt=d.dirty?'⚠ تعديلات غير محفوظة':(d.saved&&withOpen)?'✔ محفوظ':'لم يُحفظ بعد';
   const stCls2=d.dirty?'s-warn':(d.saved&&withOpen)?'s-ok':'s-warn';
-  let h=`<div class="card"><div class="row"><button class="btn alt" onclick="shiftDay(-1)">◀ اليوم السابق</button><button class="btn alt" onclick="goDay(ymd(new Date()))">اليوم</button><button class="btn" onclick="roundBlankPrint()">🖨 ورقة فاضية للطباعة</button><button class="btn alt" onclick="shiftDay(1)">اليوم التالي ▶</button>
+  let h=`<div class="card"><div class="row"><button class="btn alt" onclick="shiftDay(-1)">◀ اليوم السابق</button><button class="btn alt" onclick="goDay(ymd(new Date()))">اليوم</button><button class="btn alt" onclick="shiftDay(1)">اليوم التالي ▶</button>
   <label>التاريخ (${DAYS[new Date(rdate+'T12:00:00').getDay()]})<input type="date" value="${rdate}" onchange="goDay(this.value)"></label><label>المشرف المنفّذ للمرور<input id="rsup" list="suplist" data-keep="1" value="${esc(d.sup)}" onchange="dSup(this.value)" placeholder="اسم المشرف"></label><datalist id="suplist">${supList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
   <div class="row" style="margin-top:8px"><span class="${stCls2}" style="padding:6px 10px;border-radius:6px"><b>${stTxt}</b></span><span class="${bad?'s-bad':'s-ok'}" style="padding:6px 10px;border-radius:6px"><b>خطأ: ${bad}</b></span><span class="s-ok" style="padding:6px 10px;border-radius:6px"><b>صح: ${Object.values(fullMarks(d)).filter(x=>x==='✓').length}</b></span><button class="btn" onclick="saveRound()">حفظ المرور اليومي</button></div>
   <div class="msg" style="margin-top:6px">كل الخانات متعلّمة <b>صح</b> افتراضي — عدّل بس اللي فيه خطأ أو مشغول أو لا يوجد.</div>
   <div class="row" style="margin-top:8px"><label>تاريخ النسخ<input type="date" id="cpd" value="${cpVal()}" onchange="cpDate=this.value"></label><button class="btn alt" onclick="copyRoundTo()">📋 انسخ اليوم ده إلى التاريخ</button><button class="btn alt" onclick="copyRoundFrom()">📥 انسخ من التاريخ إلى اليوم ده</button></div>
   </div>
+  ${withOpen?rMissCard():''}
   <div class="card wrap"><table><tr><th>المكان</th>${CATS.map(c=>`<th>${c}</th>`).join('')}<th>ملاحظات</th>${withOpen?'<th>مفتوح بالعلاجية</th>':''}</tr>`;
   let last='';
   AL(d.date).forEach((x,i)=>{
@@ -74,41 +75,49 @@ function copyRoundFrom(){
   toast('اتنسخ من '+t+' – راجع واضغط حفظ');render();
 }
 /* ---------- ورقة المرور اليومي للطباعة: صفحة واحدة، كل الخانات فاضية ---------- */
-function roundBlankPage(date){
-  const L=AL(date),cats=CATS,n=L.length;
-  let rows='',last='';
-  L.forEach((x,i)=>{
-    if(x.f!==last){rows+=`<tr class="rdf" style="height:14px"><td colspan="${cats.length+2}">${esc(x.f)}</td></tr>`;last=x.f}
-    rows+=`<tr class="rdr" style="height:14px"><td class="rdi">${esc(x.a)}</td>${cats.map(()=>'<td class="rdb"></td>').join('')}<td class="rdn"></td></tr>`;
-  });
-  rows+=`<tr class="rdnote" style="height:38px"><td class="rdi">ملاحظات</td><td colspan="${cats.length+1}" class="rdblank"></td></tr>`;
-  const cw=(100-24-12)/cats.length;
-  return `<div class="prpage ebt rdb"><div class="ebt-doc">
-  <div class="ebt-strip rdh"><span class="hn"><b>مستشفى الابتسامة</b><span>al ebtesama hospital</span></span></div>
-  <div class="ebt-cardt"><div class="l1">المرور اليومي</div></div>
-  <table class="ebt-hdr"><tr>
-    <td>التاريخ: <b dir="ltr">${fd(date)}</b></td>
-    <td>اليوم: <b>${DAYS[new Date(date+'T12:00:00').getDay()]}</b></td>
-    <td>المشرف المنفذ: <span class="ln"></span></td>
-    <td>عدد الأماكن: <b>${n}</b></td>
-  </tr></table>
-  <table class="ebt-t rdt" style="table-layout:fixed;width:100%"><thead><tr>
-    <th class="rdi" style="width:24%">المكان</th>
-    ${cats.map(c=>`<th style="width:${cw}%">${esc(c)}</th>`).join('')}
-    <th style="width:12%">ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>
-  <div class="rdleg"><b>العلامات:</b> <span class="lg"><span class="mk">✓</span> سليم</span> · <span class="lg"><span class="mk">✗</span> خطأ</span> · <span class="lg"><span class="mk">–</span> لا يوجد البند</span> · <span class="lg"><span class="mk">●</span> المكان مشغول كله</span></div>
-  <div class="rdsig"><span>توقيع الفني: ....................................</span><span>توقيع المشرف: ....................................</span></div>
-  <div class="ebt-f"><span>المرور اليومي</span><span>1</span></div>
-  </div></div>`;
+/* ---------- أيام من غير مرور: الشهر اللي فيه أيام اتخطّت من غير ما تتسجل ---------- */
+let rMiss={m:0,y:0};
+function rMissCtx(){
+  const d=new Date(rdate+'T12:00:00');
+  if(!rMiss.m)rMiss.m=d.getMonth()+1;
+  if(!rMiss.y)rMiss.y=d.getFullYear();
+  return {m:rMiss.m,y:rMiss.y};
 }
-function roundBlankPrint(){
-  if(typeof pmCss==='function')try{pmCss()}catch(e){}
-  const html=roundBlankPage(rdate);
-  if(typeof pmPrintOverlay==='function'){
-    pmPrintOverlay('المرور اليومي — ورقة فاضية','صفحة واحدة A4 · '+AL(rdate).length+' مكان × '+CATS.length+' بنود · كل الخانات فاضية للكتابة بالإيد',html,'');
-  }else{
-    const o=document.createElement('div');o.id='prv';o.innerHTML='<div id="prpages">'+html+'</div>';document.body.appendChild(o);
+function rMissSet(k,v){
+  if(k==='m'&&+v)rMiss.m=+v;
+  if(k==='y'&&+v)rMiss.y=+v;
+  render();
+}
+/* حالة كل يوم في الشهر: اتسجل مروره / من غير مرور / لسه جاي / قبل بداية المرور */
+function rMissDays(){
+  const {m,y}=rMissCtx(),dim=new Date(y,m,0).getDate(),today=ymd(new Date()),out=[];
+  for(let d=1;d<=dim;d++){
+    const ds=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const r=rounds[ds]||null;
+    out.push({d,ds,r,st:ds>today?'future':(ds<RCUT?'before':(r?'done':'miss'))});
   }
+  return out;
+}
+function rMissCard(){
+  const {m,y}=rMissCtx(),L=rMissDays();
+  const done=L.filter(x=>x.st==='done'),miss=L.filter(x=>x.st==='miss'),fut=L.filter(x=>x.st==='future'),bef=L.filter(x=>x.st==='before');
+  const cell=x=>{
+    const cls=x.st==='done'?'s-ok':x.st==='miss'?'s-bad':'';
+    const t=x.st==='done'?'مرور مسجل':x.st==='miss'?'من غير مرور':x.st==='future'?'لسه جاي':'قبل بداية المرور';
+    const st=x.st==='miss'?'style="background:#b42318;color:#fff;border-color:#b42318"':x.st==='future'?'style="opacity:.45"':'';
+    return `<button class="btn sm ${cls}" ${st} title="${t}" style="min-width:34px;padding:4px 2px;font-size:12px${x.st==='miss'?';font-weight:700':''}" onclick="goDay('${x.ds}')">${x.d}</button>`;
+  };
+  const firstMiss=miss.length?miss[0]:null;
+  return `<div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap">
+    <b style="align-self:center">أيام من غير مرور</b>
+    <label>الشهر<select onchange="rMissSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+    <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:100px" onchange="rMissSet('y',this.value)"></label>
+    ${firstMiss?`<button class="btn" onclick="goDay('${firstMiss.ds}')">افتح أول يوم ناقص (${fd(firstMiss.ds)})</button>`:''}
+  </div>
+  <div class="msg" style="margin-top:6px"><b>${MONTH_AR[m-1]} ${y}:</b> <span class="s-ok" style="padding:2px 6px;border-radius:6px">${done.length} يوم فيه مرور</span> · <span class="s-bad" style="padding:2px 6px;border-radius:6px">${miss.length} يوم من غير مرور</span>${fut.length?' · '+fut.length+' يوم لسه جاي':''}${bef.length?' · '+bef.length+' يوم قبل بداية المرور':''}</div>
+  <div class="row" style="margin-top:6px;gap:4px">${L.map(cell).join('')}</div>
+  ${miss.length?`<div class="msg" style="margin-top:8px"><b>الأيام الناقصة:</b> <span dir="ltr" style="unicode-bidi:isolate">${miss.map(x=>String(x.d).padStart(2,'0')).join('، ')}</span></div>`:'<div class="msg s-ok" style="margin-top:8px"><b>كل أيام الشهر اللي فاتت عليها مرور مسجل.</b></div>'}
+  </div>`;
 }
 function vRound(){return roundTable(getDraft(),true)}
 function vERound(){return roundTable(getDraft(),false)}

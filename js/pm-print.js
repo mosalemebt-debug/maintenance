@@ -107,25 +107,8 @@ function pmCss(){
   table.ebt-t td.sg{font-size:8.5px;line-height:1.25;white-space:normal;overflow-wrap:break-word;padding:0 1px}
   table.ebt-t td.sgm{font-size:7.5px;line-height:1.15}
   .ebt-note{border-top:1px solid #1f4e79;padding:2px 6px;font-size:8.5px;text-align:center;line-height:1.4}
-  /* ورقة المرور اليومي الفاضية — صفحة واحدة */
-  .prpage.ebt.rdb.pmA4.pmP{height:1047px}
-  .prpage.ebt.rdb .ebt-strip.rdh{text-align:center;padding:3px 8px}
-  .prpage.ebt.rdb .ebt-strip.rdh .hn{margin:0}
-  .prpage.ebt.rdb .ebt-cardt .l1{font-size:15px}
-  .prpage.ebt.rdb .ebt-cardt .l2{font-size:9.5px}
-  table.ebt-hdr{width:100%;border-collapse:collapse}
-  table.ebt-hdr td{border:1px solid #1f4e79;border-top:0;font-size:8.5px;padding:1px 5px;text-align:right;height:5.4mm;white-space:nowrap}
-  table.ebt-hdr td .ln{display:inline-block;min-width:34mm;border-bottom:1px dotted #000}
-  table.ebt-t.rdt th{padding:0 2px;font-size:8px;height:5mm;line-height:1.15}
-  table.ebt-t.rdt td{padding:0 2px}
-  table.ebt-t.rdt tr.rdr td{font-size:7px;line-height:1}
-  table.ebt-t.rdt td.rdi{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:7px;padding:0 3px}
-  table.ebt-t.rdt tr.rdf td{background:#e8eef5;font-weight:700;font-size:7.5px;text-align:right;padding:0 4px}
-  table.ebt-t.rdt tr.rdnote td{font-size:8px;font-weight:700;background:#fff}
-  .rdleg{font-size:8px;padding:1mm 2mm;border:1px solid #1f4e79;border-top:0;text-align:right;line-height:1.4}
-  .rdleg .lg{white-space:nowrap}
-  .rdleg .mk{display:inline-block;font-weight:700;direction:ltr;unicode-bidi:isolate;margin:0 1px}
-  .rdsig{display:flex;justify-content:space-between;gap:10mm;padding:3mm 4mm;border:1px solid #1f4e79;border-top:0;font-size:9px}
+  /* النموذج الشهري المقسم على صفحتين: صفوف أنحف عشان البنود كلها تدخل بحجم مقروء */
+  .prpage.ebt.pmsplit table.ebt-t td.pbox{height:18px;min-height:18px}
   .ebt-notes{border:1px solid #1f4e79;border-top:0;display:table;width:100%}
   .ebt-notes span{display:table-cell;width:50%;padding:3px 6px;font-size:9px;text-align:center}
   .ebt-notes span:first-child{border-inline-end:1px solid #1f4e79}
@@ -225,8 +208,6 @@ function pmFillCss(land){
    +'.prtools{display:none}#prpages{height:100%}'
    +'#prpages .prpage.ebt{width:100%!important;height:100%!important;margin:0!important;padding:0;box-sizing:border-box;break-after:page}'
    +'#prpages .prpage.ebt.rd{width:748px!important;height:1070px!important}'
-   +'@page rdb{size:A4 portrait;margin:10mm}'
-   +'#prpages .prpage.ebt.rdb{page:rdb!important;width:718px!important;height:1047px!important}'
    +'#prpages .prpage.ebt:last-child{break-after:auto}'
    +'.prpage.ebt table.ebt-t thead{display:table-header-group}}';
 }
@@ -242,7 +223,7 @@ async function pmPrintPdf(){
   const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
   const land=cv.width>cv.height;
   const doc=new jsPDF({orientation:land?'l':'p',unit:'pt',format:'a4'});
-  const m=el.classList.contains('rdb')?28.35:10;
+  const m=10;
   const W=doc.internal.pageSize.getWidth()-2*m,H=doc.internal.pageSize.getHeight()-2*m;
   let w=W,h=cv.height*W/cv.width;if(h>H){w=W*H/h;h=H}
   doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',m+(W-w)/2,m+(H-h)/2,w,h);
@@ -369,20 +350,26 @@ function pmfDaily(f,m,y,runs,yearText){
     ${pmfFoot(f)}</div></div>`;
 }
 /* الأسبوعي/الشهري/السنوي: صفوف = بنود، أعمدة = أسابيع أو شهور (زي الورقة المعتمدة) */
-function pmfPeriods(f,m,y,runs,yearText){
+function pmfPeriods(f,m,y,runs,yearText,opt){
   const weekly=f.layout==='weekly';
-  const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:MONTH_AR.slice();
+  opt=opt||{};
+  const cols=weekly?['الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس']:(opt.cols||MONTH_AR.slice());
+  /* رقم الشهر الحقيقي للعمود: في الصفحة المقسمة بنبدأ من شهر معيّن */
+  const mi=j=>(!weekly&&opt.mFrom!=null)?opt.mFrom+j:j;
   const items=pmFormItems(f);
-  const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1):runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===i+1);
-  const pw=Math.max(4,Math.round((100-3-25)/cols.length));
+  const hitOf=i=>weekly?runs.filter(r=>pmfWeek(r.doneAt)===i+1):runs.filter(r=>(+String(r.doneAt||'').slice(5,7))===mi(i)+1);
+  const itemW=(+opt.pageTotal>1)?34:25;
+  const pw=Math.max(4,Math.round((100-3-itemW)/cols.length));
   const per=weekly?Math.max(78,Math.floor(760/Math.max(1,items.length))):Math.max(66,Math.floor((515-24)/Math.max(1,items.length)));
   const sr=weekly?Math.max(26,Math.min(150,Math.round(760/(3*Math.max(1,items.length))))):Math.max(20,Math.round(per/3));
   const dim=new Date(y,m,0).getDate(),pad2=v=>String(v).padStart(2,'0');
   const rng=j=>{const a=j*7+1,b=Math.min(dim,(j+1)*7);return a>dim?'':pad2(a)+'/'+pad2(m)+' – '+pad2(b)+'/'+pad2(m)};
   const annualOnly=!/شهري|نصف/.test(pmFormCad(f))&&/سنوي/.test(pmFormCad(f));
+  const split=(+opt.pageTotal>1);
   const corner=weekly?('<div>بنود الصيانة</div><div style="font-size:9px;font-weight:400;margin-top:2px">الشهر: '+MONTH_AR[m-1]+' '+y+'</div>')
-    :(annualOnly?('سنة :<br><span style="font-size:8px;font-weight:400">'+y+'</span>'):('الشهر<br><span style="font-size:8px;font-weight:400">'+y+'</span>'));
-  const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:25%">${corner}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
+    :(split?('<div style="font-size:8px">بنود الصيانة</div><div style="font-size:8px;font-weight:400;margin-top:1px">'+esc(MONTH_AR[mi(0)])+' – '+esc(MONTH_AR[mi(cols.length-1)])+' '+y+'</div>')
+      :(annualOnly?('سنة :<br><span style="font-size:8px;font-weight:400">'+y+'</span>'):('الشهر<br><span style="font-size:8px;font-weight:400">'+y+'</span>')));
+  const head=`<tr><th style="width:3%">م</th><th colspan="2" style="width:${itemW}%">${corner}</th>${cols.map(c=>`<th style="width:${pw}%">${esc(c)}</th>`).join('')}</tr>`;
   const today=(typeof pmToday==='function'?pmToday():'');
   const wEnd=j=>{const dm2=new Date(y,m,0).getDate();return y+'-'+pad2(m)+'-'+pad2(Math.min(dm2,(j+1)*7))};
   const dmOf=v=>{const t=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(t)?t.slice(8,10)+'/'+t.slice(5,7):''};
@@ -396,7 +383,7 @@ function pmfPeriods(f,m,y,runs,yearText){
   /* الشهري زي الأسبوعي: اسم الفني في التوقيع و✓ في الملاحظات. الـ× للشهر اللي فات من غير تنفيذ
      (في النماذج الشهرية بس — النموذج السنوي مش مستحق كل شهر) */
   const cadMonthly=/شهري/.test(pmFormCad(f));
-  const mEnd=j=>{const dm3=new Date(y,j+1,0).getDate();return y+'-'+pad2(j+1)+'-'+pad2(dm3)};
+  const mEnd=j=>{const mm2=mi(j)+1,dm3=new Date(y,mm2,0).getDate();return y+'-'+pad2(mm2)+'-'+pad2(dm3)};
   const colEnd=j=>weekly?wEnd(j):mEnd(j);
   /* خانة الملاحظات: ✓ بس لو فيه تنفيذ مسجل — الشهور اللي من غير سجل بتطبع فاضية (قرار ٢٧ ديسمبر ٢٠٢٦) */
   const noteOf=(j)=>(hitOf(j).length?'✓':'');
@@ -409,11 +396,11 @@ function pmfPeriods(f,m,y,runs,yearText){
       <tr style="height:${sr}px"><td class="lab">التوقيع</td>${sigs}</tr>
       <tr style="height:${sr}px"><td class="lab">ملاحظات</td>${notes}</tr>`;
   }).join('');
-  return `<div class="prpage ebt"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
+  return `<div class="prpage ebt${split?' pmsplit':''}"><div class="ebt-doc">${pmfHead(f,m,y,'',yearText)}
     <table class="ebt-t" style="table-layout:fixed;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>
     ${weekly?`<div class="ebt-tech ebt-wide">${pmfTech(f).replace(/^<div class="ebt-tech">/,'').replace(/<\/div>$/,'')}</div>${pmfNotes(f)}${pmfMgr()}`
             :`<div class="ebt-bot">${pmfTech(f)}<div class="ebt-mid">${pmfNotes(f)}${pmfMgr()}</div></div>`}
-    ${pmfFoot(f)}</div></div>`;
+    ${pmfFoot(f,opt.pageTotal>1?(opt.pageNo+' / '+opt.pageTotal):'')}</div></div>`;
 }
 /* نموذج قراءات أسبوعي: صفوف = قراءات، أعمدة = أسابيع الشهر (الفني بيكتب القيمة بإيده) */
 function pmfReads(f,m,y,runs,yearText){
@@ -468,6 +455,16 @@ function pmfMatrix(f,m,y,runs,yearText){
     ${pmfNotes(f)}${pmfMgr()}
     ${pmfFoot(f)}</div></div>`;
 }
+/* النموذج الشهري اللي بنوده كتير مش بيدخل صفحة واحدة — بيتقسم صفحتين، ٦ شهور في كل صفحة،
+   ونفس الترويسة وعمود البنود في الاتنين */
+function pmfSplit(f){
+  if(!f||f.layout!=='monthly')return false;
+  const n=pmFormItems(f).length;
+  if(!n)return false;
+  const per=Math.max(66,Math.floor((515-24)/n)), sr=Math.max(20,Math.round(per/3));
+  return n*3*sr>520;
+}
+function pmfPageCount(pages){return pages.reduce((a,p)=>a+(pmfSplit(p.f)?2:1),0)}
 function pmfSheet(f,m,y,yearText,runsOverride){
   pmCss();
   const yearPage=(f.layout!=='daily'&&f.layout!=='weekly'&&f.layout!=='matrix'&&f.layout!=='read');
@@ -475,6 +472,8 @@ function pmfSheet(f,m,y,yearText,runsOverride){
   if(f.layout==='daily')return pmfDaily(f,m,y,runs,yearText);
   if(f.layout==='read')return pmfReads(f,m,y,runs,yearText);
   if(f.layout==='matrix')return pmfMatrix(f,m,y,runs,yearText);
+  if(pmfSplit(f))return pmfPeriods(f,m,y,runs,yearText,{cols:MONTH_AR.slice(0,6),mFrom:0,pageNo:1,pageTotal:2})
+                        +pmfPeriods(f,m,y,runs,yearText,{cols:MONTH_AR.slice(6),mFrom:6,pageNo:2,pageTotal:2});
   return pmfPeriods(f,m,y,runs,yearText);
 }
 function pmfPreview(id,mm,yy,manualDays){
@@ -491,7 +490,7 @@ function pmfPreview(id,mm,yy,manualDays){
   const o=document.createElement('div');o.id='prv';
   o.innerHTML=`<div class="prtools"><b>${esc(f.name)}</b><div class="msg">${esc(f.unit||'')} · ${esc(pmFormCad(f))} · ${(!f.code||/999/.test(String(f.code)))?'بدون كود رسمي':esc(f.code)} · ${f.layout==='matrix'?('السنة: '+(ytxt||'فاضية')):('شهر '+m+'/'+y)} · ${manual?('تعبئة بأيام محددة: <span dir="ltr" style="unicode-bidi:isolate">'+manDays.join('، ')+'</span> ('+MONTH_AR[m-1]+')'):('تنفيذات مسجلة: '+runs.length)}</div>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrint(${land?1:0})">طباعة</button><button class="btn alt" onclick="pmPrintPdf()">تحميل PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
-  <div id="prpages">${pmfSheet(f,m,y,ytxt,runs).replace('class="prpage ebt"','class="prpage ebt '+(land?'pl':'pp')+'"')}</div>`;
+  <div id="prpages">${pmfSheet(f,m,y,ytxt,runs).replace(/class="prpage ebt([^"]*)"/g,function(_,x){return 'class="prpage ebt'+x+' '+(land?'pl':'pp')+'"'})}</div>`;
   document.body.appendChild(o);
   try{pmFitPages(true)}catch(e){}
 }
@@ -590,7 +589,7 @@ function pmPrintOverlay(title,sub,pagesHtml,warn){
   try{pmFitPages(true)}catch(e){}
 }
 function pmPageHtml(f,m,y){
-  return pmfSheet(f,m,y,String(y)).replace('class="prpage ebt"','class="prpage ebt '+(f.layout==='daily'?'pp':'pl')+'"');
+  return pmfSheet(f,m,y,String(y)).replace(/class="prpage ebt([^"]*)"/g,function(_,x){return 'class="prpage ebt'+x+' '+((f.layout==='daily'||f.layout==='read')?'pp':'pl')+'"'});
 }
 /* طباعة نماذج أسبوع واحد بس */
 function pmwPrint(wsIn,withLate,noDaily){
@@ -679,27 +678,30 @@ function pmmCard(){
 function pmFitPages(fill){
   const pages=document.querySelectorAll('#prpages .prpage');
   for(const p of pages){
-    const land=p.classList.contains('pl'),rdb=p.classList.contains('rdb'),max=(rdb?277:(land?198:285))*96/25.4;
+    const land=p.classList.contains('pl'),max=(land?192:282)*96/25.4;
     if(fill){
       const rd=p.classList.contains('rd');
       p.classList.add('pmA4');p.classList.remove('pmP','pmL');
       if(!rd)p.classList.add(land?'pmL':'pmP');
     }else{p.classList.remove('pmA4','pmP','pmL')}
-    p.style.width=(rdb?'718px':land?'1077px':'748px');
+    p.style.width=(land?'1077px':'748px');
     const doc=p.querySelector('.ebt-doc')||p,tb=p.querySelector('table.ebt-t');
     const rows=[...p.querySelectorAll('tr[style*="height"]')];
     rows.forEach(tr=>{const m=/height:\s*(\d+)px/.exec(tr.getAttribute('style')||'');const b=+(tr.getAttribute('data-h')||(m?m[1]:0))||0;tr.setAttribute('data-h',b);tr.style.height=b+'px'});
     p.style.zoom='';
     /* ضغط الصفوف لو المحتوى أطول من الورقة (المقاس الطبيعي = ارتفاع الجدول + اللي حواليه) */
-    const others=()=>[...doc.children].reduce((a,c)=>a+(c===tb?0:c.getBoundingClientRect().height),0);
-    const natural=()=>others()+(tb?tb.scrollHeight:0);
+    /* القياس بـoffsetHeight (مقاس التخطيط) مش getBoundingClientRect — عشان الـzoom م يخلط الوحدات */
+    const others=()=>[...doc.children].reduce((a,c)=>a+(c===tb?0:(c.offsetHeight||0)),0);
+    const natural=()=>others()+(tb?(tb.offsetHeight||0):0);
+    /* التقليل بيتحسب على الارتفاع الحالي للصفوف (مش على الأساس الأصلي) عشان ما يروحش وجاي */
+    const curH=()=>rows.reduce((a,tr)=>a+(parseFloat(tr.style.height)||0),0);
     if(tb&&rows.length)for(let q=0;q<4;q++){
       const over=natural()-max*0.99;
       if(over<=2)break;
-      const sum=rows.reduce((a,tr)=>a+(+tr.getAttribute('data-h')||0),0);
+      const sum=curH();
       if(!sum)break;
       const f=Math.max(0.4,(sum-over)/sum);
-      rows.forEach(tr=>{const b=+tr.getAttribute('data-h')||0;tr.style.height=Math.max(10,Math.round(b*f))+'px'});
+      rows.forEach(tr=>{const h=parseFloat(tr.style.height)||10;tr.style.height=Math.max(10,Math.round(h*f))+'px'});
     }
     /* لسه طالع عن الورقة؟ صغّر الصفحة كلها */
     let z=1;
@@ -720,11 +722,10 @@ function pmDoPrintAll(){
    :'@media print{@page{size:A4 portrait;margin:6mm}@page land{size:A4 landscape;margin:6mm}@page port{size:A4 portrait;margin:6mm}.prtools{display:none}'
      +'#prv{position:static!important;padding:0!important;margin:0!important;max-width:none!important;background:#fff!important;box-shadow:none!important}'
      +'#prpages .prpage.ebt{margin:0!important;padding:0;box-sizing:border-box;break-after:page}'
-     +'#prpages .prpage.ebt.pmL{page:land;width:1077px!important;height:748px!important}'
-     +'#prpages .prpage.ebt.pmP{page:port;width:748px!important;height:1077px!important}'
-     +'#prpages .prpage.ebt.rd{page:port;width:748px!important;height:1070px!important}'
-     +'@page rdb{size:A4 portrait;margin:10mm}'
-     +'#prpages .prpage.ebt.rdb{page:rdb!important;width:718px!important;height:1047px!important}'
+     +'#prpages .prpage.ebt{overflow:hidden}'
+     +'#prpages .prpage.ebt.pmL{page:land;width:1074px!important;height:742px!important}'
+     +'#prpages .prpage.ebt.pmP{page:port;width:745px!important;height:1074px!important}'
+     +'#prpages .prpage.ebt.rd{page:port;width:745px!important;height:1066px!important}'
      +'#prpages .prpage.ebt:last-child{break-after:auto}'
      +'.prpage.ebt table.ebt-t thead{display:table-header-group}}';
   document.head.appendChild(s);window.print();setTimeout(()=>{const x=document.getElementById('ebt_pg');if(x)x.remove()},1500);
@@ -740,7 +741,7 @@ async function pmPrintPdfAll(){
     const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
     if(!doc)doc=new jsPDF({orientation:land?'l':'p',unit:'pt',format:'a4'});
     else doc.addPage('a4',land?'l':'p');
-    const m=el.classList.contains('rdb')?28.35:10;
+    const m=10;
     const W=doc.internal.pageSize.getWidth()-2*m,H=doc.internal.pageSize.getHeight()-2*m;
     let w=W,h=cv.height*W/cv.width;if(h>H){w=W*H/h;h=H}
     doc.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',m+(W-w)/2,m+(H-h)/2,w,h);
@@ -749,6 +750,68 @@ async function pmPrintPdfAll(){
 }
 /* ================= حزمة نماذج السنة (يناير → ديسمبر) ================= */
 /* النماذج اللي ليها مهام فعلية في الخطة (نماذج الخطة والمتابعة مش نماذج تنفيذ) */
+/* ---------- نماذج الشهر كاملة (يومي + أسبوعي + شهري + سنوي) جاهزة للتوزيع ---------- */
+let pmMonM=null,pmMonY=null;
+function pmMonCtx(){
+  const n=new Date();
+  if(!pmMonM)pmMonM=n.getMonth()+1;
+  if(!pmMonY)pmMonY=(typeof pmYearGet==='function'?pmYearGet():n.getFullYear());
+  return {m:pmMonM,y:pmMonY};
+}
+function pmMonSet(k,v){
+  if(k==='m'&&+v)pmMonM=+v;
+  if(k==='y'&&+v)pmMonY=+v;
+  if(typeof pmYearSeed==='function')pmYearSeed(pmMonY);
+  render();
+}
+/* ترتيب الأوراق: اليومي، الأسبوعي، الشهري، السنوي — وجوه كل دورية بالتخصص عشان تتوزّع على الفنيين */
+function pmMonPages(m,y){
+  const ord={'يومي':0,'أسبوعي':1,'شهري':2,'سنوي':3};
+  const per=f=>(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
+  return pmYearForms()
+    .filter(f=>ord[pmfCadOf(f)]!=null)
+    .map(f=>({f,m:per(f)?m:12,cad:pmfCadOf(f)}))
+    .sort((a,b)=>ord[a.cad]-ord[b.cad]
+      ||String(a.f.fam||'').localeCompare(String(b.f.fam||''),'ar')
+      ||String(a.f.name||'').localeCompare(String(b.f.name||''),'ar'));
+}
+function pmMonPrint(m,y){
+  const ctx=pmMonCtx();m=+m||ctx.m;y=+y||ctx.y;
+  const pages=pmMonPages(m,y);
+  if(!pages.length){alert('مفيش نماذج معتمدة ليها مهام في الخطة');return}
+  const yr=String(y);
+  const allRuns=(typeof taskRuns!=='undefined'?taskRuns:[]).filter(r=>String(r.doneAt||'').slice(0,4)===yr);
+  const html=pages.map(({f})=>{
+    const perMonth=(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
+    const ids=new Set(pmFormTasks(f).map(t=>t.id));
+    const runs=perMonth?pmFormRuns(f,m,y):allRuns.filter(r=>ids.has(r.taskId));
+    return pmfSheet(f,m,y,yr,runs).replace(/class="prpage ebt([^"]*)"/g,function(_,x){return 'class="prpage ebt'+x+' '+((f.layout==='daily'||f.layout==='read')?'pp':'pl')+'"'});
+  }).join('');
+  const cnt={};pages.forEach(p=>cnt[p.cad]=(cnt[p.cad]||0)+1);
+  const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cnt[c]).map(c=>c+' '+cnt[c]).join(' · ');
+  const nF=new Set(pages.map(p=>p.f.id)).size;
+  const old=document.getElementById('prv');if(old)old.remove();
+  const o=document.createElement('div');o.id='prv';
+  o.innerHTML=`<div class="prtools"><b>نماذج شهر ${MONTH_AR[m-1]} ${y} — جاهزة للتوزيع على الفنيين</b>
+  <div class="msg">${(html.match(/class="prpage/g)||[]).length} صفحة · ${nF} نموذج (${cadTxt}) — اليومي والأسبوعي بصفحة الشهر، والشهري والسنوي بصفحة السنة. مرتّبة: اليومي ثم الأسبوعي ثم الشهري ثم السنوي، وجوه كل دورية بالتخصص.</div>
+  <div class="msg">الصفحات زي الورقة المعتمدة بالظبط — الخانة بتتعلّم ✓ من التنفيذ المسجل في الشهر، واللي مش متسجل بيفضل فاضي والتوقيع فاضي.</div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div id="prpages">${html}</div>`;
+  document.body.appendChild(o);
+  try{pmFitPages(true)}catch(e){}
+}
+function pmMonCard(){
+  const {m,y}=pmMonCtx(),pages=pmMonPages(m,y);
+  const cnt={};pages.forEach(p=>cnt[p.cad]=(cnt[p.cad]||0)+1);
+  const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cnt[c]).map(c=>c+' '+cnt[c]).join(' · ')||'—';
+  return `<div class="card" id="pmmon_card"><b>١ — نماذج الشهر كاملة (جاهزة للتوزيع)</b>
+  <div class="msg">تطبع نماذج الشهر اللي هتتوزّع على الفنيين في ورقة واحدة لكل نموذج: النماذج اليومية والأسبوعية بصفحة الشهر، والنماذج الشهرية والسنوية بصفحة السنة. الترتيب: اليومي ثم الأسبوعي ثم الشهري ثم السنوي، وجوه كل دورية بالتخصص عشان تتوزّع بسهولة.</div>
+  <div class="row" style="margin-top:8px">
+  <label>الشهر<select onchange="pmMonSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmMonSet('y',this.value)"></label>
+  <button class="btn" onclick="pmMonPrint(${m},${y})">طباعة نماذج الشهر (${pmfPageCount(pages)} صفحة)</button></div>
+  <div class="msg" style="margin-top:6px">${pmfPageCount(pages)} صفحة · ${new Set(pages.map(p=>p.f.id)).size} نموذج (${cadTxt})</div></div>`;
+}
 function pmYearForms(){
   let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
   /* نموذج بيتطبع لو عنده مهمة نشطة بنفس العائلة وبنفس الدورية اللي النموذج مخصص لها */
@@ -820,7 +883,7 @@ function pmYearPrint(year,only,manual){
     const perMonth=(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
     const ids=new Set(pmFormTasks(f).map(t=>t.id));
     const runs=manual?pmfManualRuns(f,manual.m,y,manual.days):(perMonth?pmFormRuns(f,m,y):allRuns.filter(r=>ids.has(r.taskId)));
-    return pmfSheet(f,m,y,yr,runs).replace('class="prpage ebt"','class="prpage ebt '+(f.layout==='daily'?'pp':'pl')+'"');
+    return pmfSheet(f,m,y,yr,runs).replace(/class="prpage ebt([^"]*)"/g,function(_,x){return 'class="prpage ebt'+x+' '+((f.layout==='daily'||f.layout==='read')?'pp':'pl')+'"'});
   }).join('');
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
@@ -1003,7 +1066,7 @@ function vPMForms(){
   const yearCard=`<div class="card"><b>نماذج السنة كلها — من يناير لحد ديسمبر ${nowY}</b>
   <div class="msg">بتطبع ${a.pages} صفحة لـ${a.forms} نموذج، مليانة من سجل تنفيذ الخطة (بما فيه المسجل بأثر رجعي): اليومي والأسبوعي صفحة لكل شهر، والشهري والسنوي صفحة واحدة بالسنة. الشهر اللي مفيهوش تنفيذ بيطلع فاضي زي حالته.</div>
   <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة الكل (${a.forms} نموذج · ${a.pages} صفحة)</button></div></div>`;
-  return pmwCard()+pmdCard()+pmmCard()+yearCard+pmfFillCard()+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج — المعاينة بتطلع بشكل النموذج المعتمد، والشهر والسنة وطريقة التعبئة من كارت «الشهر والأيام» فوق. التوقيع فاضي للطباعة الورقية.</div>
+  return pmMonCard()+pmwCard()+pmdCard()+pmmCard()+yearCard+pmfFillCard()+pmfPickCard()+`<div class="card"><b>طباعة النماذج المعتمدة</b><div class="msg">اختار النموذج — المعاينة بتطلع بشكل النموذج المعتمد، والشهر والسنة وطريقة التعبئة من كارت «الشهر والأيام» فوق. التوقيع فاضي للطباعة الورقية.</div>
   <div class="grid" style="margin-top:8px">
     <label>النموذج<select id="pmf_f">${opts}</select></label>
   </div>
