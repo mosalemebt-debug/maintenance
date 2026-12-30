@@ -18,7 +18,7 @@ async function init(){
   sub('auditLog',s=>{auditLog=s.docs.map(d=>d.data()).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
   sub('jobsheets',s=>{jobsheets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>num(a.no)-num(b.no));renderSoon()});
   sub('assetLog',s=>{assetLog=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));renderSoon()});
-  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon();setTimeout(pmapRun,800);setTimeout(amapRun,1500)});
+  sub('assets',s=>{assets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.code).localeCompare(String(b.code),'en',{numeric:true}));renderSoon();setTimeout(pmapRun,800);setTimeout(amapRun,1500);setTimeout(amap2Run,2400)});
   attSub();
   sub('stock',s=>{stock=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));renderSoon()});
   sub('tasks',s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!(typeof pmFridgeSeedTask==='function'&&pmFridgeSeedTask(t))).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'en',{numeric:true}));renderSoon()});
@@ -35,6 +35,7 @@ async function init(){
   if(window.ROLE==='admin'&&typeof linkSub==='function')linkSub();
   setTimeout(pmapRun,2500);
   setTimeout(amapRun,3200);
+  setTimeout(amap2Run,4200);
 }
 /* الحضور: المدير بيشوف الكل، وأي حساب تاني بيقرأ سجله هو بس (الاستعلام نفسه مقصور على إيميله) */
 function attSub(){
@@ -278,4 +279,28 @@ async function amapRun(){
     }
   }catch(e){console.warn('amap',e)}
   amapBusy=false;
+}
+
+/* ===== ترحيل مرة واحدة: قرارات المستخدم ٣٠/١٢/٢٠٢٦ على بنود صفحة المكان =====
+   بيشتغل تلقائي بعد تحميل البيانات، مرة واحدة (settings.migr.assets2)، للمدير، ومش بيلمس اللي اتعمل في v146. */
+const AMAP2_VER=1;
+const AMAP2_DEL=['BD-28','BD-26','BD-30','SH-17','DK-06'];
+let amap2Busy=false;
+async function amap2Run(){
+  if(amap2Busy||window.ROLE!=='admin')return;
+  if(!db||!assets.length)return;
+  if(!((settings.locations||{}).rows||[]).length)return;
+  if(+((settings.migr||{}).assets2||0)>=AMAP2_VER)return;
+  amap2Busy=true;const del=[];
+  try{
+    for(const code of AMAP2_DEL){
+      const a=assets.find(x=>String(x.code||'').trim().toUpperCase()===code);
+      if(!a)continue;
+      await db.collection('assets').doc(a.id).delete();
+      assets=assets.filter(x=>x.id!==a.id);del.push(code);
+    }
+    await saveSet('migr',{...(settings.migr||{}),assets2:AMAP2_VER});
+    if(del.length){toast('تم تطبيق قرارات صفحة المكان ✓ (حذف '+del.length+')');renderSoon()}
+  }catch(e){console.warn('amap2',e)}
+  amap2Busy=false;
 }
