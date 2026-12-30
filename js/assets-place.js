@@ -189,3 +189,25 @@ function plPrint(list){
   o.querySelector('#prpages').innerHTML=fitted.map(pg=>`<div class="plpage" data-fs="${pg.fs}" data-rh="${pg.rh}" style="--fs:${pg.fs}px;--rh:${pg.rh}em">${pg.html}</div>`).join('');
   window.scrollTo(0,0);
 }
+function plPick(k){plSel=k;render()}
+function vPlaces(){
+  const all=plPlaces(),shown=all.filter(p=>(!plOnly||p.n||p.ac)&&(!plQ||norm([p.f,p.r].join(' ')).includes(norm(plQ))));
+  if(!plSel||!shown.some(p=>plKey(p.f,p.r)===plSel)){const f0=shown.find(p=>p.n||p.ac)||shown[0];plSel=f0?plKey(f0.f,f0.r):''}
+  const cur=shown.find(p=>plKey(p.f,p.r)===plSel)||all.find(p=>plKey(p.f,p.r)===plSel)||null;
+  const withA=all.filter(p=>p.n||p.ac);
+  let h=`<div class="card"><div class="row" style="align-items:flex-end">
+    <label style="flex:1 1 200px">بحث عن مكان<input id="pl_q" data-keep="1" value="${esc(plQ)}" placeholder="مثال: 107 أو حمام" oninput="plQ=this.value;render()"></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" style="width:auto;min-height:0" ${plOnly?'checked':''} onchange="plOnly=this.checked;render()"> الأماكن اللي فيها أصول بس</label>
+    <button class="btn" onclick="plPrint(${cur?`[{f:'${esc(cur.f).replace(/'/g,'')}',r:'${esc(cur.r).replace(/'/g,'')}'}]`:'[]'})">طباعة صفحة المكان</button>
+    <button class="btn alt" onclick="plPrint(${JSON.stringify(withA.map(p=>({f:p.f,r:p.r}))).replace(/"/g,'&quot;')})">طباعة كل الأماكن (${withA.length})</button>
+  </div>
+  <div class="msg">${all.length} مكان في القايمة · ${withA.length} فيهم أصول · ${all.reduce((t,p)=>t+p.n,0)} صنف و${all.reduce((t,p)=>t+p.q,0)} قطعة مسجلة.</div></div>`;
+  let chips='',lastF='';
+  shown.forEach(p=>{const k=plKey(p.f,p.r);
+    if(p.f!==lastF){lastF=p.f;chips+=`<div style="flex-basis:100%;font-weight:700;font-size:12px;margin:6px 0 2px;color:var(--pri)">${esc(p.f||'بدون دور')}</div>`}
+    chips+=`<button class="btn sm ${k===plSel?'':'alt'}" onclick="plPick('${k.replace(/'/g,'')}')">${esc(p.r||'—')}${p.n||p.ac?` <b>${p.n}${p.ac?'+'+p.ac+'❄':''}</b>`:''}</button>`});
+  h+=`<div class="card"><div class="row" style="gap:6px">${shown.length?chips:'<span class="msg">مفيش أماكن مطابقة</span>'}</div></div>`;
+  if(cur)h+=`<div class="card" style="overflow:auto;padding:6px"><div style="width:794px;margin:0 auto">${plPage(cur.f,cur.r)}</div></div>`;
+  else h+=`<div class="card"><div class="msg">اختار مكان من فوق، أو اطبع كل الأماكن.</div></div>`;
+  return h;
+}
