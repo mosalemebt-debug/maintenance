@@ -697,6 +697,44 @@ const pmAfBy=(t,d)=>{
   if(t.executor==='شركة')return (pmVend(t.vendorId)||{}).name||'';
   return String(t.executor||'').trim();
 };
+/* ---- التراجع عن الملء التلقائي: بيحذف تنفيذات الدفعة بالظبط، ويسيب أي تنفيذ اتعدل بإيده بعد الملء ---- */
+function pmAfUndoInfo(){
+  const u=settings.pmAfUndo||{};
+  if(!u.batch||u.undoneAt)return null;
+  const rs=taskRuns.filter(r=>r.bf===u.batch);
+  if(!rs.length)return null;
+  const edited=rs.filter(r=>r.man);
+  return {u,rs,edited,del:rs.filter(r=>!r.man)};
+}
+async function pmAfUndo(){
+  const x=pmAfUndoInfo();
+  if(!x){alert('مفيش ملء تلقائي لسه ما اترجعش');return}
+  const {u,del,edited}=x;
+  if(!del.length){alert('كل تنفيذات الدفعة اتعدلت بإيدك بعد الملء، فمفيش حاجة تتحذف. لو عايز تشيلها احذفها من سجل التنفيذ.');return}
+  const ok=confirm('تراجع عن الملء التلقائي؟\n\nهيتم حذف '+del.length+' تنفيذ اتسجلوا أوتوماتيك في نموذج «'+u.formName+'» لسنة '+u.y+' (الدفعة '+u.batch+').'
+    +(edited.length?'\n\n'+edited.length+' تنفيذ من نفس الدفعة اتعدلوا بإيدك بعد الملء، وهيفضلوا زي ما هم.':'')
+    +'\n\nالملء ده كان الوحيد اللي بيتشال؛ مفيش أي حاجة تانية بتتأثر. تكمل؟');
+  if(!ok)return;
+  window.NOLOG=true;
+  for(let i=0;i<del.length;i+=15){
+    await Promise.all(del.slice(i,i+15).map(r=>db.collection('taskRuns').doc(r.id).delete().catch(()=>{})));
+  }
+  window.NOLOG=false;
+  const ids=new Set(del.map(r=>r.id));
+  taskRuns=taskRuns.filter(r=>!ids.has(r.id));
+  await saveSet('pmAfUndo',{...u,undoneAt:new Date().toISOString(),undoneBy:window.USER_EMAIL||'',undoneCount:del.length,keptCount:edited.length});
+  pmBfAudit('تراجع عن ملء تلقائي','حذف '+del.length+' تنفيذ اتسجلوا بالملء التلقائي لنموذج «'+u.formName+'» سنة '+u.y+(edited.length?' — واتساب '+edited.length+' تنفيذ اتعدلوا بإيده':'')+' (الدفعة '+u.batch+')');
+  toast('تم التراجع وحذف '+del.length+' تنفيذ');
+  render();
+}
+function pmAfUndoCard(){
+  const x=pmAfUndoInfo();
+  if(!x)return '';
+  const {u,del,edited}=x;
+  return `<div class="card s-warn" style="margin-top:10px"><b>تراجع عن الملء التلقائي</b>
+  <div class="msg">آخر ملء تلقائي: نموذج «${esc(u.formName)}» لسنة ${u.y} — ${u.count} تنفيذ${u.at?' بتاريخ '+fd(String(u.at).slice(0,10)):''}${u.by?' بواسطة '+esc(u.by):''}. لسه متسجل ${del.length} تنفيذ من الدفعة${edited.length?' + '+edited.length+' تنفيذ اتعدلوا بإيدك بعد الملء (هيفضلوا)':''}.</div>
+  <div class="row" style="margin-top:8px"><button class="btn alt" style="background:#b42318;color:#fff" onclick="pmAfUndo()">تراجع عن الملء التلقائي (حذف ${del.length} تنفيذ)</button></div></div>`;
+}
 function vPMAutoFill(){
   const {f,y,L}=pmAfCtx();
   if(!f)return '<div class="card">مفيش نماذج ليها بنود نشطة في الخطة — استورد مهام الخطة الأول.</div>';
@@ -723,6 +761,7 @@ function vPMAutoFill(){
   </div>
   ${plan.length?'':`<div class="card s-ok" style="margin-top:8px;padding:8px"><b>النموذج مليان بالفعل في ${y}</b><div class="msg">كل استحقاقات النموذج في السنة دي ليها تنفيذ مسجل — مفيش حاجة هتتكتب.</div></div>`}
   <div class="s-warn" style="padding:8px;border-radius:8px;margin-top:10px;font-size:13px">قبل أي كتابة بتتنزل نسخة احتياطية كاملة، وكل تنفيذ بيتسجل بتاريخ استحقاقه ومتعلم في السجل إنه <b>ملء تلقائي — دفعة واحدة</b>. النماذج اللي ملهاش بنود في الخطة مش بتظهر هنا، ونماذج «متابعة الخطة» بتتملي من تبويبها.</div>
+  ${pmAfUndoCard()}
   <div class="row" style="margin-top:10px;justify-content:flex-end"><span class="msg" id="afp"></span><button class="btn" ${plan.length?'':'disabled'} onclick="pmAfRun()">${plan.length?'املا النموذج للسنة ('+plan.length+' تنفيذ)':'مفيش حاجة تتملي'}</button></div></div>
   ${plan.length?`<div class="card"><b>معاينة اللي هيتكتب</b><div class="msg">أول ${Math.min(120,plan.length)} سطر من ${plan.length} — تاريخ التنفيذ = تاريخ استحقاق البند.</div>
   <div class="wrap" style="max-height:300px;overflow:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px"><table><tr><th>تاريخ التنفيذ</th><th>الكود</th><th>البند</th><th>النظام</th><th>المنفّذ</th><th>النتيجة</th></tr>${prev}</table></div></div>`:''}`;
@@ -756,7 +795,9 @@ async function pmAfRun(){
   }
   window.NOLOG=false;
   pmBfAudit('ملء تلقائي لنموذج','ملء تلقائي: '+f.name+' لسنة '+y+' — '+plan.length+' تنفيذ ('+new Set(plan.map(x=>x.t.id)).size+' بند، نتيجة '+res+') — الدفعة '+batch);
-  toast('اتسجل '+plan.length+' تنفيذ في «'+f.name+'» ✓');
+  /* بنسجل الدفعة عشان يبقى فيه تراجع عنها بعد كده */
+  await saveSet('pmAfUndo',{batch,formId:f.id,formName:f.name,y,count:plan.length,at:new Date().toISOString(),by:window.USER_EMAIL||'',undoneAt:''});
+  toast('اتسجل '+plan.length+' تنفيذ في «'+f.name+'» ✓ — تقدر تتراجع من زرار «تراجع عن الملء التلقائي»');
   render();
 }
 /* ============ شاشة الفنيين: مين بيتكتب اسمه في النماذج وإمتى ============ */
