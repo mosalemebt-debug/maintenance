@@ -768,12 +768,26 @@ function pmMonSet(k,v){
 /* نماذج مش بتتطبع في حزمة الشهر (طلب ٣٠/١٢/٢٠٢٦): السنترال · الكاميرات · المعلومات · طلمبات الحريق والغاطس */
 const PM_MON_SKIP=/السنترال|كاميرات|نظام المعلومات|طلمبات الحريق/;
 const pmMonSkip=f=>PM_MON_SKIP.test(String((f&&f.name)||'')+' '+String((f&&f.unit)||''));
-function pmMonPages(m,y){
+/* الشهري والسنوي ورقة واحدة للسنة: بيتطبعوا مرة واحدة في السنة، ومش بيرجعوا في حزمة شهر تاني
+   إلا لو المستخدم علّم «أعد طباعة المطبوع» */
+let pmMonForce=false,pmPkg=null;
+const pmPerYearForm=f=>!(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
+const pmPrintedMap=()=>(settings.pmPrinted||{});
+const pmWasPrinted=(f,y)=>+pmPrintedMap()[f.id]===+y;
+function pmMonForceSet(v){pmMonForce=!!v;render()}
+async function pmMarkPrinted(ids,y){
+  const m=Object.assign({},pmPrintedMap());ids.forEach(id=>{m[id]=+y});
+  settings.pmPrinted=m;
+  try{await saveSet('pmPrinted',m)}catch(e){}
+}
+function pmMonPrintGo(){if(pmPkg&&pmPkg.ids.length)pmMarkPrinted(pmPkg.ids,pmPkg.y);if(pmMonForce){pmMonForce=false}pmDoPrintAll()}
+function pmMonPages(m,y,force){
   const ord={'يومي':0,'أسبوعي':1,'شهري':2,'سنوي':3};
   const per=f=>(f.layout==='daily'||f.layout==='weekly'||f.layout==='read');
   return pmYearForms()
     .filter(f=>!pmMonSkip(f))
     .filter(f=>ord[pmfCadOf(f)]!=null)
+    .filter(f=>force||!pmPerYearForm(f)||!pmWasPrinted(f,y))
     .map(f=>({f,m:per(f)?m:12,cad:pmfCadOf(f)}))
     .sort((a,b)=>ord[a.cad]-ord[b.cad]
       ||String(a.f.fam||'').localeCompare(String(b.f.fam||''),'ar')
@@ -781,7 +795,8 @@ function pmMonPages(m,y){
 }
 function pmMonPrint(m,y){
   const ctx=pmMonCtx();m=+m||ctx.m;y=+y||ctx.y;
-  const pages=pmMonPages(m,y);
+  const pages=pmMonPages(m,y,pmMonForce);
+  pmPkg={ids:pages.filter(p=>pmPerYearForm(p.f)).map(p=>p.f.id),y:y};
   if(!pages.length){alert('مفيش نماذج معتمدة ليها مهام في الخطة');return}
   const yr=String(y);
   const allRuns=(typeof taskRuns!=='undefined'?taskRuns:[]).filter(r=>String(r.doneAt||'').slice(0,4)===yr);
@@ -794,18 +809,21 @@ function pmMonPrint(m,y){
   const cnt={};pages.forEach(p=>cnt[p.cad]=(cnt[p.cad]||0)+1);
   const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cnt[c]).map(c=>c+' '+cnt[c]).join(' · ');
   const nF=new Set(pages.map(p=>p.f.id)).size;
+  const allP=pmMonPages(m,y,true),skipP=allP.filter(p=>!pages.some(q=>q.f.id===p.f.id));
   const old=document.getElementById('prv');if(old)old.remove();
   const o=document.createElement('div');o.id='prv';
   o.innerHTML=`<div class="prtools"><b>نماذج شهر ${MONTH_AR[m-1]} ${y} — جاهزة للتوزيع على الفنيين</b>
   <div class="msg">${(html.match(/class="prpage/g)||[]).length} صفحة · ${nF} نموذج (${cadTxt}) — اليومي والأسبوعي بصفحة الشهر، والشهري والسنوي بصفحة السنة. مرتّبة: اليومي ثم الأسبوعي ثم الشهري ثم السنوي، وجوه كل دورية بالتخصص.</div>
+  ${skipP.length?`<div class="msg"><b>${skipP.length} نموذج شهري/سنوي متطبع قبل كده في ${y} ومش داخل في الطبعة دي:</b> ${skipP.map(p=>esc(p.f.name)).join(' · ')} — لو محتاجه تاني، اقفل وعلّم «أعد طباعة الشهري والسنوي المطبوعين».</div>`:''}
   <div class="msg">الصفحات زي الورقة المعتمدة بالظبط — الخانة بتتعلّم ✓ من التنفيذ المسجل في الشهر، واللي مش متسجل بيفضل فاضي والتوقيع فاضي.</div>
-  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmDoPrintAll()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="pmMonPrintGo()">طباعة / حفظ PDF</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div></div>
   <div id="prpages">${html}</div>`;
   document.body.appendChild(o);
   try{pmFitPages(true)}catch(e){}
 }
 function pmMonCard(){
-  const {m,y}=pmMonCtx(),pages=pmMonPages(m,y);
+  const {m,y}=pmMonCtx(),all=pmMonPages(m,y,true),pages=pmMonPages(m,y,pmMonForce);
+  const skipped=all.filter(p=>!pages.some(q=>q.f.id===p.f.id));
   const cnt={};pages.forEach(p=>cnt[p.cad]=(cnt[p.cad]||0)+1);
   const cadTxt=['يومي','أسبوعي','شهري','سنوي'].filter(c=>cnt[c]).map(c=>c+' '+cnt[c]).join(' · ')||'—';
   return `<div class="card" id="pmmon_card"><b>نماذج الشهر كاملة (جاهزة للتوزيع على الفنيين)</b>
@@ -814,7 +832,9 @@ function pmMonCard(){
   <label>الشهر<select onchange="pmMonSet('m',this.value)">${MONTH_AR.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
   <label>السنة<input type="number" min="2024" max="2100" value="${y}" style="width:110px" onchange="pmMonSet('y',this.value)"></label>
   <button class="btn" onclick="pmMonPrint(${m},${y})">طباعة نماذج الشهر (${pmfPageCount(pages)} صفحة)</button></div>
-  <div class="msg" style="margin-top:6px">${pmfPageCount(pages)} صفحة · ${new Set(pages.map(p=>p.f.id)).size} نموذج (${cadTxt})</div></div>`;
+  <div class="msg" style="margin-top:6px">${pmfPageCount(pages)} صفحة · ${new Set(pages.map(p=>p.f.id)).size} نموذج (${cadTxt})</div>
+  ${skipped.length?`<div class="msg" style="margin-top:8px;background:#fdf6e3;border:1px solid #e6d9a8;border-radius:6px;padding:8px"><b>${skipped.length} نموذج شهري/سنوي مش هيتطبع تاني في ${y}:</b> ${skipped.map(p=>esc(p.f.name)).join(' · ')}<div style="margin-top:4px">النماذج دي ورقة واحدة للسنة كلها، واتطبعوا قبل كده في ${y}. لو محتاج تطبعها تاني علّم الخانة اللي تحت.</div></div>`:''}
+  <label style="margin-top:8px;display:inline-flex;align-items:center;gap:6px"><input type="checkbox" ${pmMonForce?'checked':''} onchange="pmMonForceSet(this.checked)"> أعد طباعة الشهري والسنوي المطبوعين قبل كده</label></div>`;
 }
 function pmYearForms(){
   let F=[];try{F=PM_FORMS||[]}catch(e){F=[]}
