@@ -74,7 +74,7 @@ function plPrintFull(list){
 }
 
 /* ===== نسخة مضغوطة: مكانين أو أكتر في ورقة A4 واحدة (طباعة كل الأماكن) ===== */
-/* بلوك مكان واحد بشكل مضغوط: سطر عنوان + جدول واحد (فيه التكييف) + سطر توقيعات */
+/* بلوك مكان واحد بشكل مضغوط: سطر عنوان + جدول واحد (فيه التكييف) — من غير سطر توقيعات */
 function plBlock(f,r){
   const list=plAssets(f,r);
   const eq=list.filter(a=>!isAC(a)).sort((x,y)=>String(x.type||'').localeCompare(String(y.type||''),'ar')||String(x.name||'').localeCompare(String(y.name||''),'ar'));
@@ -93,36 +93,60 @@ function plBlock(f,r){
   <thead><tr><th>#</th><th>الصنف</th><th>الكود</th><th>العدد</th><th>الحالة</th><th>موجود</th><th>ناقص</th><th>زيادة</th><th>ملاحظة</th></tr></thead>
   <tbody>${n?rows.join(''):'<tr><td colspan="9">مفيش أصول مسجلة على المكان ده</td></tr>'}</tbody>
   </table>
-  <div class="pls">توقيع الفني: <span class="ln"></span> &nbsp; توقيع المشرف: <span class="ln"></span> &nbsp; التاريخ: <span class="ln sm"></span></div>
   </div>`;
 }
-/* توزيع الأماكن على صفحات بقياس الارتفاع الحقيقي لكل بلوك (أدق من التقدير) */
+/* توزيع الأماكن: ٣ في الورقة كحد أقصى، ولو ورقة مش بتستحمل بخط ٨.٥ ينقل آخر مكان للورقة اللي بعدها */
 const PL_PAGE_PX=1060;   /* ارتفاع المحتوى المطبوع: A4 297مم − هوامش 7مم من فوق وتحت */
-function plPackByHeight(blocks,cap){
-  const pages=[];let cur=[],used=0;
+function plPackBlocks(blocks){
+  const CAP=PL_PAGE_PX-8,fits=pg=>plMeasure(pg.map(b=>b.html).join(''),8.5,1.6)<=CAP;
+  const pages=[];let cur=[];
   blocks.forEach(b=>{
-    if(cur.length>=4||(cur.length&&used+b.h>cap)){pages.push(cur);cur=[];used=0}
-    cur.push(b);used+=b.h;
+    if(cur.length>=3){pages.push(cur);cur=[]}
+    if(cur.length&&!fits([...cur,b])){pages.push(cur);cur=[]}
+    cur.push(b);
   });
   if(cur.length)pages.push(cur);
+  /* لو آخر ورقة فيها مكان واحد، ناخد مكان من اللي قبلها لو الورقة تستحمل */
+  const L=pages.length;
+  if(L>1&&pages[L-1].length===1&&pages[L-2].length===3){
+    const moved=pages[L-2][2],prev=[pages[L-2][0],pages[L-2][1]];
+    if(fits(prev)){pages[L-2]=prev;pages[L-1].unshift(moved)}
+  }
   return pages;
 }
-/* المعاينة والطباعة: مكان واحد = الصفحة الكاملة القديمة زي ما هي، أكتر من مكان = نسخة مضغوطة */
+/* المعاينة والطباعة: مكان واحد = الصفحة الكاملة القديمة زي ما هي، أكتر من مكان = نسخة مضغوطة تتوزع على ارتفاع الورقة */
+function plMeasure(html,fs,rh){
+  const d=document.createElement('div');
+  d.className='plpage';
+  d.style.cssText=`position:absolute;left:-99999px;top:0;width:741px;padding:0;margin:0;background:#fff;--fs:${fs}px;--rh:${rh}em`;
+  d.innerHTML=html;document.body.appendChild(d);
+  const h=d.getBoundingClientRect().height||0;d.remove();return h;
+}
+/* أكبر خط + أطول صف بحيث المحتوى يملا ارتفاع الورقة من غير ما يتعداه */
+function plFitPage(html,rows){
+  const CAP=PL_PAGE_PX-8,sparse=rows<=10;
+  let hi=sparse?17:13;const maxRh=sparse?5.5:3.4;
+  let lo=8.5,best=8.5;
+  for(let i=0;i<6;i++){const mid=(lo+hi)/2;if(plMeasure(html,mid,1.6)<=CAP){best=mid;lo=mid}else hi=mid}
+  const fs=Math.round(best*10)/10;
+  const h1=plMeasure(html,fs,1.6),h2=plMeasure(html,fs,2.6);
+  let rh=1.6;
+  if(h2>h1+1)rh=1.6+(CAP-h1)/(h2-h1);
+  rh=Math.min(maxRh,Math.max(1.6,rh));
+  return{fs:fs,rh:Math.round(rh*100)/100};
+}
 function plPrint(list){
   if(!list||!list.length){alert('مفيش أماكن للطباعة');return}
   if(list.length<=1)return plPrintFull(list);
   const old=document.getElementById('prv');if(old)old.remove();
-  const css=`.plpage{background:#fff;width:794px;max-width:100%;margin:0 auto 12px;padding:10px;box-sizing:border-box;direction:rtl;font-family:"Segoe UI",Tahoma,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .plc{border:1px solid #000;margin:0 0 5px;font-size:8.5px;line-height:1.25;color:#000;width:100%}
-  .plc .plh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;background:#eee;border-bottom:1px solid #000;padding:2px 4px}
-  .plc .plh b{font-size:10px}
-  .plc .plh span{font-size:8px;white-space:nowrap}
+  const css=`.plpage{--fs:8.5px;--rh:1.6em;background:#fff;width:794px;max-width:100%;margin:0 auto 12px;padding:10px;box-sizing:border-box;direction:rtl;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:var(--fs);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .plc{border:1px solid #000;margin:0 0 0.5em;font-size:1em;line-height:1.2;color:#000;width:100%}
+  .plc .plh{display:flex;justify-content:space-between;gap:0.6em;align-items:baseline;background:#eee;border-bottom:1px solid #000;padding:0.25em 0.45em}
+  .plc .plh b{font-size:1.15em}
+  .plc .plh span{font-size:0.92em;white-space:nowrap}
   .plc table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
-  .plc th,.plc td{border:1px solid #000;padding:2px 3px;font-size:8.5px;text-align:center;white-space:normal;word-break:break-word;vertical-align:middle;background:#fff;color:#000}
-  .plc th{background:#e4e4e4;font-size:8.5px;font-weight:700}
-  .plc .pls{border-top:1px solid #000;padding:2px 4px;font-size:8px}
-  .plc .pls .ln{display:inline-block;min-width:90px;border-bottom:1px dotted #000}
-  .plc .pls .ln.sm{min-width:60px}
+  .plc th,.plc td{border:1px solid #000;padding:0.2em 0.3em;font-size:1em;text-align:center;white-space:normal;word-break:break-word;vertical-align:middle;background:#fff;color:#000;height:var(--rh);line-height:1.2}
+  .plc th{background:#e4e4e4;font-size:0.95em;font-weight:700;height:auto}
   .plc .g{color:#555}
   @media print{
     @page{size:A4 portrait;margin:7mm}
@@ -138,45 +162,30 @@ function plPrint(list){
   document.body.appendChild(o);
   const st=document.getElementById('plcss');if(st)st.remove();
   const sc=document.createElement('style');sc.id='plcss';sc.textContent=css;document.head.appendChild(sc);
-  /* ١) نبني البلوكات في مكان مخفي ونقيس ارتفاعها بعرض الورقة الحقيقي */
+  /* ١) نبني بلوكات الأماكن في مكان مخفي ونقيس ارتفاعها بعرض الورقة الحقيقي */
   const holder=document.createElement('div');
-  holder.style.cssText='position:absolute;left:-99999px;top:0;width:741px;background:#fff';
+  holder.className='plpage';
+  holder.style.cssText='position:absolute;left:-99999px;top:0;width:741px;padding:0;margin:0;background:#fff;--fs:8.5px;--rh:1.6em';
   holder.innerHTML=list.map(p=>plBlock(p.f,p.r)).join('');
   document.body.appendChild(holder);
   let blocks=[];
   try{
-    blocks=[...holder.children].map((el,i)=>({f:list[i].f,r:list[i].r,el:el.cloneNode(true),h:el.getBoundingClientRect().height||el.offsetHeight||140}));
-  }catch(e){blocks=list.map(p=>({f:p.f,r:p.r,el:null,h:140}))}
+    blocks=[...holder.children].map((el,i)=>({f:list[i].f,r:list[i].r,rows:+(el.getAttribute('data-rows')||0),html:el.outerHTML,h:el.getBoundingClientRect().height||el.offsetHeight||140}));
+  }catch(e){blocks=list.map(p=>({f:p.f,r:p.r,rows:0,html:plBlock(p.f,p.r),h:140}))}
   holder.remove();
   if(!blocks.length){alert('مفيش حاجة تتطبع');return}
-  /* ٢) نوزع على صفحات بسعة الارتفاع الحقيقي، وبحد أقصى ٤ أماكن في الصفحة */
-  const pages=plPackByHeight(blocks,PL_PAGE_PX);
-  const per=pages.map(p=>p.length);
-  o.querySelector('.prtools').innerHTML=`<b>طباعة كل الأماكن — نسخة مضغوطة (${pages.length} ورقة لـ${list.length} مكان)</b>
+  /* ٢) توزيع على صفحات: ٣ أماكن كحد أقصى */
+  const pages=plPackBlocks(blocks);
+  /* ٣) كل ورقة تتفرد على ارتفاع A4: خط أكبر وصفوف أطول بقدر ما تستحمل */
+  const fitted=pages.map(pg=>{
+    const html=pg.map(b=>b.html).join('');
+    const rows=pg.reduce((t,b)=>t+(b.rows||0),0);
+    const fit=plFitPage(html,rows);
+    return{html:html,fs:fit.fs,rh:fit.rh,n:pg.length,rows:rows};
+  });
+  o.querySelector('.prtools').innerHTML=`<b>طباعة كل الأماكن — نسخة مضغوطة (${fitted.length} ورقة لـ${list.length} مكان)</b>
   <div class="row" style="margin-top:8px"><button class="btn" onclick="window.print()">طباعة</button><button class="btn alt" onclick="document.getElementById('prv').remove()">إغلاق</button></div>
-  <div class="msg">الصغير ٤ في الورقة، والمتوسط ٣، والكبير ٢ — التوزيع محسوب على ارتفاع كل مكان. كل مكان ليه جدوله وتوقيعاته، والأعمدة: الصنف · الكود · العدد · الحالة · موجود · ناقص · زيادة · ملاحظة. عدد الأماكن في كل ورقة: ${per.join(' · ')}</div>`;
-  o.querySelector('#prpages').innerHTML=pages.map(pg=>`<div class="plpage">${pg.map(b=>b.el?b.el.outerHTML:plBlock(b.f,b.r)).join('')}</div>`).join('');
+  <div class="msg">بحد أقصى ٣ أماكن في الورقة، وكل ورقة خطها وصفوفها مكبّرين ليملوا ارتفاع A4. الأعمدة: الصنف · الكود · العدد · الحالة · موجود · ناقص · زيادة · ملاحظة. عدد الأماكن في كل ورقة: ${fitted.map(p=>p.n).join(' · ')}</div>`;
+  o.querySelector('#prpages').innerHTML=fitted.map(pg=>`<div class="plpage" data-fs="${pg.fs}" data-rh="${pg.rh}" style="--fs:${pg.fs}px;--rh:${pg.rh}em">${pg.html}</div>`).join('');
   window.scrollTo(0,0);
-}
-function plPick(k){plSel=k;render()}
-function vPlaces(){
-  const all=plPlaces(),shown=all.filter(p=>(!plOnly||p.n||p.ac)&&(!plQ||norm([p.f,p.r].join(' ')).includes(norm(plQ))));
-  if(!plSel||!shown.some(p=>plKey(p.f,p.r)===plSel)){const f0=shown.find(p=>p.n||p.ac)||shown[0];plSel=f0?plKey(f0.f,f0.r):''}
-  const cur=shown.find(p=>plKey(p.f,p.r)===plSel)||all.find(p=>plKey(p.f,p.r)===plSel)||null;
-  const withA=all.filter(p=>p.n||p.ac);
-  let h=`<div class="card"><div class="row" style="align-items:flex-end">
-    <label style="flex:1 1 200px">بحث عن مكان<input id="pl_q" data-keep="1" value="${esc(plQ)}" placeholder="مثال: 107 أو حمام" oninput="plQ=this.value;render()"></label>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" style="width:auto;min-height:0" ${plOnly?'checked':''} onchange="plOnly=this.checked;render()"> الأماكن اللي فيها أصول بس</label>
-    <button class="btn" onclick="plPrint(${cur?`[{f:'${esc(cur.f).replace(/'/g,'')}',r:'${esc(cur.r).replace(/'/g,'')}'}]`:'[]'})">طباعة صفحة المكان</button>
-    <button class="btn alt" onclick="plPrint(${JSON.stringify(withA.map(p=>({f:p.f,r:p.r}))).replace(/"/g,'&quot;')})">طباعة كل الأماكن (${withA.length})</button>
-  </div>
-  <div class="msg">${all.length} مكان في القايمة · ${withA.length} فيهم أصول · ${all.reduce((t,p)=>t+p.n,0)} صنف و${all.reduce((t,p)=>t+p.q,0)} قطعة مسجلة.</div></div>`;
-  let chips='',lastF='';
-  shown.forEach(p=>{const k=plKey(p.f,p.r);
-    if(p.f!==lastF){lastF=p.f;chips+=`<div style="flex-basis:100%;font-weight:700;font-size:12px;margin:6px 0 2px;color:var(--pri)">${esc(p.f||'بدون دور')}</div>`}
-    chips+=`<button class="btn sm ${k===plSel?'':'alt'}" onclick="plPick('${k.replace(/'/g,'')}')">${esc(p.r||'—')}${p.n||p.ac?` <b>${p.n}${p.ac?'+'+p.ac+'❄':''}</b>`:''}</button>`});
-  h+=`<div class="card"><div class="row" style="gap:6px">${shown.length?chips:'<span class="msg">مفيش أماكن مطابقة</span>'}</div></div>`;
-  if(cur)h+=`<div class="card" style="overflow:auto;padding:6px"><div style="width:794px;margin:0 auto">${plPage(cur.f,cur.r)}</div></div>`;
-  else h+=`<div class="card"><div class="msg">اختار مكان من فوق، أو اطبع كل الأماكن.</div></div>`;
-  return h;
 }
