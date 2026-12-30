@@ -57,7 +57,7 @@ function nav(){
   $('#nav').innerHTML=`<div class="nt">${MAIN.map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${NM[k]}${bg(bd[k])}</button>`).join('')}<select class="${more.includes(tab)?'on':''}" onchange="if(this.value)go(this.value)"><option value="">المزيد ▾</option>${more.map(k=>`<option value="${k}" ${tab===k?'selected':''}>${NM[k]}${bd[k]?' ('+bd[k]+')':''}</option>`).join('')}</select></div>`;
 }
 function goGroup(i){tab=lastTab[i]||NAVG[i][1][0][0];nav();render();window.scrollTo(0,0)}
-function go(t){tab=t;nav();render();window.scrollTo(0,0)}
+function go(t){if(t==='pm'&&window._lt!=='pm'){try{pmYearAsk()}catch(e){}}tab=t;nav();render();window.scrollTo(0,0)}
 function toggleForm(){const on=document.body.classList.toggle('showf');if(on){const f=document.querySelector('.addf');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})}}
 function goForm(t){go(t);document.body.classList.add('showf');const f=document.querySelector('.addf');if(f)f.scrollIntoView()}
 let nAll=false,nf={q:'',fl:'',lc:'',st:'',pr:'',late:false},af={q:'',t:'',st:'',lv:'',dc:''},pf2={q:'',st:'',ap:'',dl:''};

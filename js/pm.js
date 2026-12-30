@@ -75,6 +75,77 @@ function pmValInput(f){
 }
 /* ================= عرض الخطة الوقائية ================= */
 let pmTab='week',pmF={q:'',sys:'',freq:'',st:''};
+
+/* ================= السنة: الشاشة بتفتح بسؤال السنة الأول ================= */
+let pmYear=0,pmYearPicked=false;
+function pmYearGet(){
+  if(!pmYear){
+    let s=0;try{s=+localStorage.getItem('pm_year')||0}catch(e){}
+    pmYear=(s>=2024&&s<=2100)?s:new Date().getFullYear();
+  }
+  return pmYear;
+}
+/* بينادي عليها لما المستخدم يدخل الشاشة من القائمة — مش مع كل إعادة رسم */
+function pmYearAsk(){pmYearPicked=false}
+function pmYearSet(y){
+  y=+y;
+  if(!(y>=2024&&y<=2100)){alert('اختار سنة بين 2024 و2100');return}
+  pmYear=y;pmYearPicked=true;
+  try{localStorage.setItem('pm_year',String(y))}catch(e){}
+  if(typeof pmYearSeed==='function')pmYearSeed(y);
+  render();
+}
+function pmYearRuns(y){
+  const s=String(y)+'-';
+  return taskRuns.filter(r=>String(r.doneAt||'').slice(0,5)===s&&r.result!=='لم يتم');
+}
+function pmYearCount(y){return pmYearRuns(y).length}
+function pmYearOpts(){
+  const now=new Date().getFullYear(),set=new Set([now,now+1,now-1,pmYearGet()]);
+  taskRuns.forEach(r=>{const y=+String(r.doneAt||'').slice(0,4);if(y>=2024&&y<=2100)set.add(y)});
+  return [...set].sort((a,b)=>b-a).slice(0,7);
+}
+/* شاشة اختيار السنة: الخطة والنماذج واحدة كل سنة، فالسؤال عن التنفيذ والطباعة والملء */
+function pmYearCard(){
+  const Y=pmYearGet(),now=new Date().getFullYear();
+  const opts=pmYearOpts().map(y=>{
+    const n=pmYearCount(y);
+    return `<button class="btn ${y===Y?'':'alt'} ybtn${y===now?' cur':''}" onclick="pmYearSet(${y})"><b>${y}</b><span class="msg">${n?n.toLocaleString('en-US')+' تنفيذ مسجل':'لسه فاضية'}${y===now?'<br>السنة الحالية':''}</span></button>`;
+  }).join('');
+  return `<div class="card ycard">
+  <div class="yhead"><b>الخطة الوقائية</b><span class="msg">اختار السنة اللي عايز تشتغل عليها</span></div>
+  <div class="msg">الخطة ونماذجها واحدة كل سنة. السنة اللي تختارها بتحدد التنفيذ اللي بتشوفه، والطباعة، والملء. الاختيار بيتحفظ على الجهاز.</div>
+  <div class="ygrid">${opts}</div>
+  <div class="yfree"><label style="max-width:230px">سنة تانية<input id="pm_yfree" type="number" min="2024" max="2100" value="${Y}"></label>
+  <button class="btn" onclick="pmYearSet(document.getElementById('pm_yfree').value)">فتح السنة</button></div></div>`;
+}
+/* شريط السنة داخل الشاشة — ثابت في كل التبويبات */
+function pmYearBar(){
+  const Y=pmYearGet(),now=new Date().getFullYear();
+  return `<div class="card"><div class="yhead" style="margin:0">
+    <b>السنة: <span dir="ltr">${Y}</span></b>
+    ${Y!==now?'<span class="msg s-warn">مش السنة الحالية ('+now+')</span>':''}
+    <button class="btn sm alt" onclick="pmYearPicked=false;render()">تغيير السنة</button></div>
+    <div class="msg">الخطة والنماذج واحدة كل سنة — السنة بتحدد التنفيذ والطباعة والملء.</div></div>`;
+}
+/* كارت «تنفيذ السنة»: أرقام السنة المختارة، وفاضي بوضوح لو السنة لسه ملهاش تنفيذ */
+function pmYearSummary(){
+  const Y=pmYearGet(),now=new Date().getFullYear(),runs=pmYearRuns(Y);
+  const active=tasks.filter(t=>t.active!==false&&t.status!=='موقوف');
+  const exp=Math.round(active.reduce((n,t)=>{
+    const d=pmFreqDays[t.freq]||0;
+    return d?n+(365/d)/((+t.everyN)||1):n;
+  },0));
+  const pct=exp?Math.min(100,Math.round(100*runs.length/exp)):0;
+  const bySys=new Set(runs.map(r=>{const t=tasks.find(x=>x.id===r.taskId);return t?t.system:''}).filter(Boolean)).size;
+  if(!runs.length)return `<div class="card"><b>تنفيذ سنة ${Y}</b><div class="msg">مفيش تنفيذ مسجل في ${Y} لحد الآن. الخطة ونماذجها جاهزة للطباعة من تبويب «الطباعة والنماذج»، والملء بيبدأ من الشهر والأيام اللي تختارها هناك.</div></div>`;
+  return `<div class="card"><b>تنفيذ سنة ${Y}</b><div class="grid">
+    <div class="k s-ok"><b>${runs.length.toLocaleString('en-US')}</b>تنفيذ مسجل</div>
+    <div class="k"><b>${pct}%</b>من المتوقع التقديري (${exp.toLocaleString('en-US')})</div>
+    <div class="k"><b>${active.length}</b>مهمة نشطة</div>
+    <div class="k"><b>${bySys}</b>نظام اتنفذ فيه</div></div>
+    <div class="msg" style="margin-top:6px">المتوقع تقديري (٣٦٥ يوم ÷ دورية كل مهمة). الأرقام دي لسنة ${Y} بس.</div></div>`;
+}
 const pmFilter=()=>{
   const l=tasks.filter(pmOK);
   return `<div class="card"><div class="fbar"><label style="flex:2 1 200px">بحث (كود، مهمة، نظام، أصل)<input id="q_pm" data-keep="1" value="${esc(pmF.q)}" oninput="liveFilter(this,pmF,'q')"></label>
@@ -102,19 +173,23 @@ function pmRow(x){
   <td><div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="pmRunDlg('${t.id}')">تم</button><button class="btn sm alt" onclick="pmEdit('${t.id}')">تعديل</button><button class="btn sm alt" onclick="pmPrintForm('${t.id}')">نموذج</button><button class="btn sm alt" onclick="pmHistory('${t.id}')">السجل</button><button class="btn sm alt" onclick="pmToggle('${t.id}')">${t.active===false?'تفعيل':'إيقاف'}</button></div></td></tr>`;
 }
 function vPM(){
+  if(!pmYearPicked)return pmYearCard();
   const due=pmDue(),late=due.filter(x=>x.late),inWeek=due.filter(x=>x.inWeek),ws=pmToday(),we=pmAddD(ws,6);
   const done7=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=pmAddD(ws,-6)&&(r.doneAt||'').slice(0,10)<=ws&&r.result!=='لم يتم').length;
   const conf=tasks.filter(t=>t.status==='تعارض'&&!(typeof PM_DECISIONS!=='undefined'&&PM_DECISIONS.some(d=>d.k===t.planItem))).length;
   const tabs=[['week','هذا الأسبوع'],['all','كل المهام'],['forms','الطباعة والنماذج'],['techs','الفنيون في النماذج'],['cover','مطابقة الخطة'],['gas','الغازات والأسطوانات']];
-  let h=`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
+  let h=pmYearBar()+`<div class="card"><div class="row">${tabs.map(([k,l])=>`<button class="btn sm ${pmTab===k?'':'alt'}" onclick="pmTab='${k}';render()">${l}</button>`).join('')}</div></div>`;
   if(pmTab==='week'){
+    h+=pmYearSummary();
+    if(pmYearGet()!==new Date().getFullYear())h+=`<div class="card s-warn"><b>تبويب «هذا الأسبوع» بيحسب أسبوع اليوم الحقيقي (${fd(ws)} → ${fd(we)})</b><div class="msg">السنة المختارة ${pmYearGet()} بتخص التنفيذ والطباعة والملء. لو عايز تشوف استحقاقات سنة ${pmYearGet()} نفسها، استخدم «الطباعة والنماذج».</div></div>`;
     h+=`<div class="card"><div class="grid"><div class="k ${late.length?'s-bad':'s-ok'}"><b>${late.length}</b>مهام متأخرة</div><div class="k ${inWeek.length?'s-warn':''}"><b>${inWeek.length}</b>استحقاقها هذا الأسبوع</div><div class="k"><b>${done7}</b>تم تنفيذها هذا الأسبوع</div><div class="k ${conf?'s-bad':''}"><b>${conf}</b>بنود متعارضة بين الوثيقتين</div><div class="k"><b>${tasks.filter(t=>t.active!==false).length}</b>مهمة نشطة</div></div>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="pmTab='all';goForm('pm')">إضافة مهمة</button><button class="btn" onclick="pmfWeekPrint()">طباعة نماذج الأسبوع</button><button class="btn alt" onclick="pmSeed()">استيراد مهام الخطة</button><button class="btn alt" onclick="pmExport()">تصدير المهام Excel</button><button class="btn alt" style="background:#b42318" onclick="pmDeleteAll()">حذف كل المهام</button><label class="btn alt" style="flex-direction:row">استيراد مهام من Excel<input type="file" accept=".xlsx" onchange="pmImportXlsx(this.files[0])" hidden></label></div></div>`;
     const mFrom=pmToday().slice(0,8)+'01',mDone=taskRuns.filter(r=>(r.doneAt||'').slice(0,10)>=mFrom&&r.result!=='لم يتم').length;
     const mDue=tasks.filter(t=>t.active!==false).length;
     const pct=mDue?Math.min(100,Math.round(100*mDone/mDue)):0;
     h+=pmBfCard();
-    h+=`<div class="card"><b>نسبة إنجاز الشهر: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
+    const nm=new Date(),mLabel=MONTH_AR[nm.getMonth()]+' '+nm.getFullYear();
+    h+=`<div class="card"><b>نسبة إنجاز شهر ${mLabel}: ${pct}%</b><div class="msg">${mDone} تنفيذ مسجل من ${mDue} مهمة نشطة (المؤشر التفصيلي في «مؤشرات الأداء الشهرية»)</div>
     <div style="background:#e9edf2;border-radius:8px;height:14px;margin-top:6px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct>=90?'#1e7d43':pct>=70?'#b7791f':'#b42318'}"></div></div></div>`;
     h+=`<div class="card"><b>المستحق والمتأخر</b><div class="msg">خطة الأسبوع: من اليوم ${fd(ws)} → ${fd(we)} — مرتبة بتاريخ التنفيذ (الأقرب أولًا)، والمتأخر قبل كده بيظهر برضه لحد ما يتنفذ.</div><div class="wrap" style="margin-top:6px"><table><tr>${['الكود','المهمة','التكرار','المنفّذ','آخر تنفيذ','الاستحقاق','الحالة','إجراءات'].map(x=>`<th>${x}</th>`).join('')}</tr>${due.map(pmRow).join('')||'<tr><td colspan="8">لا يوجد مستحق هذا الأسبوع ولا متأخر</td></tr>'}</table></div></div>`;
   }

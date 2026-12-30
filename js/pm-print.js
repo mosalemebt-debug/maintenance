@@ -615,7 +615,7 @@ function pmwCard(){
 }
 /* ---------- النماذج اليومية ---------- */
 let pmdM=null,pmdY=null;
-function pmdCtx(){const n=new Date();if(!pmdM)pmdM=n.getMonth()+1;if(!pmdY)pmdY=n.getFullYear();return{m:pmdM,y:pmdY}}
+function pmdCtx(){const n=new Date(),dy=(typeof pmYearGet==='function'?pmYearGet():n.getFullYear());if(!pmdM)pmdM=n.getMonth()+1;if(!pmdY)pmdY=dy;return{m:pmdM,y:pmdY}}
 function pmdSet(k,v){if(k==='m'&&+v)pmdM=+v;if(k==='y'&&+v)pmdY=+v;render()}
 function pmdForms(){return pmYearForms().filter(f=>pmfCadOf(f)==='يومي')}
 function pmdPrint(){
@@ -635,7 +635,7 @@ function pmdCard(){
 }
 /* ---------- النماذج الشهرية ---------- */
 let pmmY=null;
-function pmmCtx(){if(!pmmY)pmmY=new Date().getFullYear();return pmmY}
+function pmmCtx(){if(!pmmY)pmmY=(typeof pmYearGet==='function'?pmYearGet():new Date().getFullYear());return pmmY}
 function pmmSet(v){if(+v)pmmY=+v;render()}
 function pmmForms(){return pmYearForms().filter(f=>pmfCadOf(f)==='شهري')}
 function pmmPrint(){
@@ -811,11 +811,13 @@ function pmYearPrint(year,only,manual){
 }
 /* ---------- الشهر والأيام اللي تتملي في النماذج ---------- */
 let pmfMode='auto',pmfDays={},pmfM=0,pmfY=0;
+/* السنة اللي المستخدم اختارها في شاشة الخطة الوقائية بتغذي كل حقول السنة في الطباعة والملء */
+function pmYearSeed(y){y=+y;if(!y)return;try{pmfY=y;pmdY=y;pmmY=y}catch(e){}}
 const pmfKey=(m,y)=>String(y)+'-'+String(m);
 function pmfCtx(){
   const now=new Date();
   if(!pmfM)pmfM=now.getMonth()+1;
-  if(!pmfY)pmfY=now.getFullYear();
+  if(!pmfY)pmfY=(typeof pmYearGet==='function'?pmYearGet():now.getFullYear());
   const ms=document.getElementById('pmf_msel'),ys=document.getElementById('pmf_ysel');
   if(ms&&ms.value)pmfM=+ms.value||pmfM;
   if(ys&&ys.value)pmfY=+ys.value||pmfY;
@@ -972,7 +974,7 @@ function vPMForms(){
     if(!list.length)return '';
     return `<optgroup label="${g}">${list.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</optgroup>`;
   }).join('');
-  const nowY=now.getFullYear(),a=pmYearAudit(nowY);
+  const nowY=(typeof pmYearGet==='function'?pmYearGet():now.getFullYear()),a=pmYearAudit(nowY);
   const yearCard=`<div class="card"><b>نماذج السنة كلها — من يناير لحد ديسمبر ${nowY}</b>
   <div class="msg">بتطبع ${a.pages} صفحة لـ${a.forms} نموذج، مليانة من سجل تنفيذ الخطة (بما فيه المسجل بأثر رجعي): اليومي والأسبوعي صفحة لكل شهر، والشهري والسنوي صفحة واحدة بالسنة. الشهر اللي مفيهوش تنفيذ بيطلع فاضي زي حالته.</div>
   <div class="row" style="margin-top:8px"><label>السنة<input id="pmf_year_all" type="number" min="2024" max="2100" value="${nowY}" style="width:110px"></label><button class="btn" onclick="pmYearPrint(document.getElementById('pmf_year_all').value)">معاينة وطباعة الكل (${a.forms} نموذج · ${a.pages} صفحة)</button></div></div>`;

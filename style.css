@@ -231,3 +231,15 @@ mark{background:#ffe58a;padding:0 1px}
 .nt3 .f3sg .f3lb{display:block;margin-bottom:3px}
 .nt3 .f3sl{border-bottom:1.5px dotted #000;height:42px}
 @media print{#prpages .prpage.nt3{padding:0 2px}}
+/* ---- كروت اختيار السنة في الخطة الوقائية ---- */
+.yhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.ycard{max-width:780px;margin:0 auto}
+.yhead b{font-size:20px}
+.ygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.ybtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:12px 8px;min-width:0;text-align:center}
+.ybtn b{font-size:21px;line-height:1.15}
+.ybtn .msg{font-size:11px;opacity:.9;margin:0;color:inherit}
+.ybtn.alt .msg{color:var(--mut)}
+.yfree input{width:110px}
+.ybtn.cur{box-shadow:inset 0 0 0 2px var(--pri)}
+.yfree{display:flex;gap:10px;align-items:flex-end;margin-top:14px;flex-wrap:wrap}
